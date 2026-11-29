@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] – 2026-11-29
+
+### Changed
+
+- New option “Same prompt for every question”, on by default: all corrections are always in the prompt, and facts are looked up with `recall` instead of being added for each question. Local models reuse what they computed for the previous request instead of reading the whole prompt and all tool descriptions again; with Gemma 4 on Ollama a question without matching notes took 6.5 s before and 0.5 s after. Switch it off to get the per-question selection of 0.2.0 back.
+
 ## [0.3.0] – 2026-11-12
 
 ### Added

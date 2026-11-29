@@ -21,9 +21,11 @@ from .const import (
     CONF_LEARNED_FOLDER,
     CONF_MEMORY_BUDGET,
     CONF_MEMORY_FOLDER,
+    CONF_STABLE_PROMPT,
     CONF_VAULT_ID,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_MEMORY_BUDGET,
+    DEFAULT_STABLE_PROMPT,
     DOMAIN,
 )
 from .embeddings import Embedder
@@ -60,6 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
         memory_budget=entry.options.get(CONF_MEMORY_BUDGET, DEFAULT_MEMORY_BUDGET),
         language=hass.config.language,
         embedder=embedder,
+        stable_prompt=entry.options.get(CONF_STABLE_PROMPT, DEFAULT_STABLE_PROMPT),
     )
     await vault.async_load()
 

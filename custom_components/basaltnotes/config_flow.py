@@ -17,6 +17,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -34,10 +35,12 @@ from .const import (
     CONF_LEARNED_FOLDER,
     CONF_MEMORY_BUDGET,
     CONF_MEMORY_FOLDER,
+    CONF_STABLE_PROMPT,
     CONF_VAULT_ID,
     CONF_VAULT_NAME,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_MEMORY_BUDGET,
+    DEFAULT_STABLE_PROMPT,
     DEFAULT_VAULT_NAME,
     DOMAIN,
 )
@@ -172,6 +175,7 @@ class BasaltOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(
                 data={
+                    CONF_STABLE_PROMPT: bool(user_input.get(CONF_STABLE_PROMPT, DEFAULT_STABLE_PROMPT)),
                     CONF_MEMORY_BUDGET: int(user_input[CONF_MEMORY_BUDGET]),
                     CONF_EMBEDDING_URL: (user_input.get(CONF_EMBEDDING_URL) or "").strip(),
                     CONF_EMBEDDING_MODEL: (
@@ -186,6 +190,7 @@ class BasaltOptionsFlow(OptionsFlow):
             data_schema=self.add_suggested_values_to_schema(
                 probatio.Schema(
                     {
+                        probatio.Required(CONF_STABLE_PROMPT): BooleanSelector(),
                         probatio.Required(CONF_MEMORY_BUDGET): NumberSelector(
                             NumberSelectorConfig(min=0, max=20000, step=100, mode=NumberSelectorMode.BOX)
                         ),
@@ -197,6 +202,7 @@ class BasaltOptionsFlow(OptionsFlow):
                     }
                 ),
                 {
+                    CONF_STABLE_PROMPT: options.get(CONF_STABLE_PROMPT, DEFAULT_STABLE_PROMPT),
                     CONF_MEMORY_BUDGET: options.get(CONF_MEMORY_BUDGET, DEFAULT_MEMORY_BUDGET),
                     CONF_EMBEDDING_URL: options.get(CONF_EMBEDDING_URL, ""),
                     CONF_EMBEDDING_MODEL: options.get(CONF_EMBEDDING_MODEL, DEFAULT_EMBEDDING_MODEL),

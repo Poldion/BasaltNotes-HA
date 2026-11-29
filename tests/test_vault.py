@@ -285,3 +285,30 @@ async def test_different_situations_stay_apart(vault, client):
 
     assert replaced is None
     assert len(vault.learned) == 2
+
+
+async def test_stable_prompt_is_the_same_for_every_question(vault, client):
+    vault.stable_prompt = True
+    client.add("Anweisungen", "Persona", "Du bist GLaDOS.")
+    client.add("Anweisungen/Gelernt", "Wenn ich gute Nacht sage", "Bett-Schaltung an")
+    client.add("Anweisungen/Gelernt", "Wenn ich nach der Uhrzeit frage", "Nutze GetDateTime")
+    client.add("Gedächtnis", "Auto", "Das Auto steht in Reihe 3.")
+    await vault.async_refresh()
+
+    prompt = await vault.async_get_prompt("Gute Nacht!")
+
+    assert prompt == await vault.async_get_prompt("Was ist die Hauptstadt von Frankreich?")
+    assert prompt == vault.build_prompt(None)
+    assert "- Wenn ich gute Nacht sage: Bett-Schaltung an" in prompt
+    assert "- Wenn ich nach der Uhrzeit frage: Nutze GetDateTime" in prompt
+    assert "Reihe 3" not in prompt
+    assert "recall" in prompt
+
+
+async def test_stable_prompt_ignores_rooms(vault, client):
+    vault.stable_prompt = True
+    client.add("Anweisungen/Gelernt", "Wenn ich im Bad Licht sage", "Spiegelleuchte an")
+    await vault.async_refresh()
+
+    rooms = {"bad": {"bad"}, "flur": {"flur"}}
+    assert "Spiegelleuchte" in vault.build_prompt("Licht an", here="flur", rooms=rooms)

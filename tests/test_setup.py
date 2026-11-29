@@ -25,7 +25,7 @@ from homeassistant.setup import async_setup_component
 INPUT = {CONF_URL: "http://nas.local:4400", CONF_TOKEN: "bn_test", CONF_VAULT_NAME: "Assist"}
 
 
-def _entry() -> MockConfigEntry:
+def _entry(options: dict | None = None) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
         unique_id="assist",
@@ -39,12 +39,13 @@ def _entry() -> MockConfigEntry:
             CONF_LEARNED_FOLDER: "Gelernt",
             CONF_MEMORY_FOLDER: "Gedächtnis",
         },
+        options=options or {},
     )
 
 
-async def _setup(hass, client) -> MockConfigEntry:
+async def _setup(hass, client, options: dict | None = None) -> MockConfigEntry:
     hass.config.language = "de"
-    entry = _entry()
+    entry = _entry(options)
     entry.add_to_hass(hass)
     with patch("custom_components.basaltnotes.BasaltClient", return_value=client):
         await hass.config_entries.async_setup(entry.entry_id)
@@ -177,7 +178,7 @@ async def test_tool_writes_to_the_vault_and_reports_offline(hass, client):
 async def test_api_selects_by_the_current_question(hass, client):
     client.add("Gedächtnis", "Auto", "Das Auto steht in Reihe 3.")
     client.add("Gedächtnis", "Rad", "Das Fahrrad steht im Keller.")
-    await _setup(hass, client)
+    await _setup(hass, client, {"stable_prompt": False})
 
     with chat_session.async_get_chat_session(hass) as session, async_get_chat_log(hass, session) as chat_log:
         chat_log.async_add_user_content(UserContent(content="Wo ist mein Auto?"))
@@ -185,3 +186,19 @@ async def test_api_selects_by_the_current_question(hass, client):
 
     assert "Reihe 3" in instance.api_prompt
     assert "Keller" not in instance.api_prompt
+
+
+async def test_api_prompt_is_stable_by_default(hass, client):
+    client.add("Anweisungen/Gelernt", "Wenn ich gute Nacht sage", "Bett-Schaltung an")
+    client.add("Gedächtnis", "Auto", "Das Auto steht in Reihe 3.")
+    await _setup(hass, client)
+
+    prompts = []
+    for question in ("Wo ist mein Auto?", "Gute Nacht!"):
+        with chat_session.async_get_chat_session(hass) as session, async_get_chat_log(hass, session) as chat_log:
+            chat_log.async_add_user_content(UserContent(content=question))
+            prompts.append((await llm.async_get_api(hass, LLM_API_ID, _context())).api_prompt)
+
+    assert prompts[0] == prompts[1]
+    assert "Bett-Schaltung an" in prompts[0]
+    assert "Reihe 3" not in prompts[0]

@@ -41,13 +41,15 @@
           "memory_budget": "Zeichen passender Notizen je Frage",
           "embedding_url": "Embedding-Server (optional)",
           "embedding_model": "Embedding-Modell",
-          "embedding_api_key": "API-Schlüssel des Embedding-Servers"
+          "embedding_api_key": "API-Schlüssel des Embedding-Servers",
+          "stable_prompt": "Gleicher Prompt für jede Frage"
         },
         "data_description": {
-          "memory_budget": "Korrekturen und Fakten werden zu jeder Frage durchsucht, nur die besten Treffer kommen bis zu dieser Länge in den Prompt. Der Rest kostet nichts.",
+          "memory_budget": "Nur ohne „Gleicher Prompt“: Korrekturen und Fakten werden zu jeder Frage gesucht, nur die besten Treffer kommen bis zu dieser Länge in den Prompt.",
           "embedding_url": "OpenAI-kompatible Adresse des Servers mit /v1 am Ende; bei Ollama der Server mit Port 11434 und /v1. Dann werden Notizen nach Bedeutung ausgewählt, nicht nur nach gleichen Wörtern. Leer = nur Wörter.",
           "embedding_model": "Für Ollama zum Beispiel embeddinggemma (ollama pull embeddinggemma).",
-          "embedding_api_key": "Nur nötig, wenn der Server einen verlangt."
+          "embedding_api_key": "Nur nötig, wenn der Server einen verlangt.",
+          "stable_prompt": "Empfohlen für lokale Modelle: Alle Korrekturen stehen immer im Prompt, Fakten holt der Assistent mit recall. Das Modell kann dann die Rechenarbeit der letzten Anfrage weiterverwenden und antwortet deutlich schneller. Aus = nur die zur Frage passenden Korrekturen und Fakten."
         }
       }
     }
