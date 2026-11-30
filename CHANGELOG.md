@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.1] – 2026-11-30
+
+### Fixed
+
+- The conversation log ended a turn at the empty message Ollama sometimes sends before tool calls, so the real answer was missing and the request was reported as unanswered.
+
+### Changed
+
+- The weekly report looks in particular for invented tool names, answers that contradict each other or the tool results, and answers without a needed tool call. Each suggestion now has the lines kind, text (finished instruction, or a correction as “When …: …”) and why.
+
 ## [0.5.0] – 2026-11-30
 
 ### Added

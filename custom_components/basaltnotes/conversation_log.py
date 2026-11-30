@@ -163,9 +163,10 @@ class ConversationLog:
                 )
             if content.get("content"):
                 turn.answer = _short(content["content"], MAX_TEXT)
-            # An answer without tool calls ends the turn. A new conversation is only reported as finished when
-            # it expires minutes later, so waiting for that would leave the newest turns out of the report.
-            if not content.get("tool_calls"):
+            # An answer with text and without tool calls ends the turn. A new conversation is only reported as
+            # finished when it expires minutes later, so waiting for that would leave the newest turns out of the
+            # report. Ollama sometimes sends an empty message before the tool calls; that is no end.
+            if content.get("content") and not content.get("tool_calls"):
                 self._close(conversation_id)
         elif role == "tool_result":
             error = _result_error(content.get("result") or {})

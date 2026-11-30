@@ -169,3 +169,55 @@ async def test_turn_is_logged_as_soon_as_the_answer_is_there(hass):
     )
 
     assert [t.answer for t in log.turns] == ["Hallo, Testsubjekt."]
+
+
+async def test_empty_message_before_tool_calls_does_not_end_the_turn(hass):
+    log = ConversationLog(hass, "test")
+    start = dt_util.utcnow()
+    log._on_event(
+        "c1",
+        ChatLogEventType.CONTENT_ADDED,
+        {"content": {"role": "user", "content": "Was steht auf der Liste?", "created": start}},
+    )
+    log._on_event(
+        "c1",
+        ChatLogEventType.CONTENT_ADDED,
+        {"content": {"role": "assistant", "agent_id": AGENT, "content": "", "created": start}},
+    )
+    call = llm.ToolInput(tool_name="todo_get_items", tool_args={}, id="t1")
+    log._on_event(
+        "c1",
+        ChatLogEventType.CONTENT_ADDED,
+        {"content": {"role": "assistant", "agent_id": AGENT, "tool_calls": [call], "created": start}},
+    )
+    assert log.turns == []
+    log._on_event(
+        "c1",
+        ChatLogEventType.CONTENT_ADDED,
+        {
+            "content": {
+                "role": "tool_result",
+                "agent_id": AGENT,
+                "tool_call_id": "t1",
+                "tool_name": "todo_get_items",
+                "result": {"data": {"items": []}, "error": False},
+                "created": start,
+            }
+        },
+    )
+    log._on_event(
+        "c1",
+        ChatLogEventType.CONTENT_ADDED,
+        {
+            "content": {
+                "role": "assistant",
+                "agent_id": AGENT,
+                "content": "Die Liste ist leer.",
+                "created": start,
+            }
+        },
+    )
+
+    assert [(t.answer, [x["name"] for x in t.tools]) for t in log.turns] == [
+        ("Die Liste ist leer.", ["todo_get_items"])
+    ]

@@ -57,13 +57,18 @@ Zwei bis vier Sätze: Wie lief die Woche, was ist das wichtigste Problem.
 
 ## Probleme
 Je Problem: was passiert ist, ein Beispiel aus den Daten (Frage, was der Assistent tat, was falsch war) und die \
-vermutete Ursache.
+vermutete Ursache. Prüfe dabei besonders: Fehler von Werkzeugen und erfundene Werkzeugnamen, leere oder ausweichende \
+Antworten, Antworten, die einander oder den Werkzeugergebnissen widersprechen (zum Beispiel eine Tür einmal offen, \
+einmal zu), Antworten ohne nötigen Werkzeugaufruf und Korrekturen durch den Nutzer.
 
 ## Vorschläge
-Nummeriert, höchstens acht, das Wichtigste zuerst. Je Vorschlag: was geändert werden soll, konkret (welche \
-Anweisung, welche Korrektur, welches Skript oder Gerät), warum (mit Bezug auf die Daten) und die Art: Anweisung, \
-Korrektur, Assist-Freigabe, Skript oder Automation, Gerät prüfen. Formuliere neue Anweisungen oder Korrekturen gleich \
-als fertigen Text.
+Nummeriert, höchstens acht, das Wichtigste zuerst. Jeder Vorschlag hat genau diese drei Zeilen:
+- **Art:** eine von: Anweisung (Regel für alle Gespräche), Korrektur (Regel für eine bestimmte Situation), \
+Assist-Freigabe (Gerät oder Skript für den Assistenten freigeben oder entfernen), Skript oder Automation (in Home \
+Assistant ändern), Gerät prüfen (Hardware oder Sensor liefert falsche Werte).
+- **Text:** bei Anweisung der fertige Satz für die Anweisungen; bei Korrektur „Wenn …: …“ mit genauen Werkzeug- oder \
+Gerätenamen; sonst konkret, was an welchem Skript, welcher Automation oder welchem Gerät zu tun ist.
+- **Warum:** der Bezug auf die Daten, mit Beispiel.
 
 ## Aufräumen
 Ungenutzte Skripte und dauerhaft nicht verfügbare Geräte, die man aus Assist nehmen oder prüfen sollte, sowie \
@@ -106,12 +111,18 @@ Two to four sentences: how the week went and what the most important problem is.
 
 ## Problems
 For each problem: what happened, an example from the data (question, what the assistant did, what was wrong) and \
-the likely cause.
+the likely cause. Look in particular for: tool errors and invented tool names, empty or evasive answers, answers \
+that contradict each other or the tool results (for example a door once open, once closed), answers without a \
+needed tool call, and corrections by the user.
 
 ## Suggestions
-Numbered, at most eight, most important first. For each: what to change, concretely (which instruction, which \
-correction, which script or device), why (referring to the data) and the kind: instruction, correction, Assist \
-exposure, script or automation, check device. Write new instructions or corrections as finished text.
+Numbered, at most eight, most important first. Each suggestion has exactly these three lines:
+- **Kind:** one of: instruction (rule for all conversations), correction (rule for one situation), Assist exposure \
+(expose a device or script to the assistant or remove it), script or automation (change in Home Assistant), check \
+device (hardware or sensor reports wrong values).
+- **Text:** for an instruction the finished sentence; for a correction "When …: …" with exact tool or device names; \
+otherwise concretely what to do on which script, automation or device.
+- **Why:** the reference to the data, with an example.
 
 ## Clean-up
 Unused scripts and permanently unavailable devices that should be removed from Assist or checked, and duplicate or \
