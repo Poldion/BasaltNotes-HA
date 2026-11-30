@@ -11,6 +11,8 @@ CONF_LEARNED_FOLDER: Final = "learned_folder"
 CONF_MEMORY_FOLDER: Final = "memory_folder"
 CONF_MEMORY_BUDGET: Final = "memory_budget"
 CONF_STABLE_PROMPT: Final = "stable_prompt"
+CONF_LOG_CONVERSATIONS: Final = "log_conversations"
+CONF_REVIEW_ENTITY: Final = "review_entity"
 CONF_EMBEDDING_URL: Final = "embedding_url"
 CONF_EMBEDDING_MODEL: Final = "embedding_model"
 CONF_EMBEDDING_KEY: Final = "embedding_api_key"
@@ -21,6 +23,11 @@ DEFAULT_MEMORY_BUDGET: Final = 600
 # they computed for the previous request instead of reading the whole prompt and all tools again.
 DEFAULT_STABLE_PROMPT: Final = True
 DEFAULT_EMBEDDING_MODEL: Final = "embeddinggemma"
+# The conversation log stays in Home Assistant; it is only used for the weekly report.
+DEFAULT_LOG_CONVERSATIONS: Final = True
+# The weekly report is written on this weekday (0 = Monday) at this local hour.
+REVIEW_WEEKDAY: Final = 6
+REVIEW_HOUR: Final = 3
 
 # The two LLM APIs. "basaltnotes" can be combined with others in the agent settings, but Home Assistant
 # then prefixes every tool name. "basaltnotes_assist" contains the Assist tools under their usual names,

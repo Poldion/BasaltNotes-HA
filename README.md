@@ -28,6 +28,7 @@ BasaltNotes or Obsidian, with git history and a trash.
 | **No duplicates** | A correction for the same situation in other words replaces the old one instead of adding a second |
 | **Sentence automations** | If an automation with a sentence trigger answers the wording before the assistant hears it, the assistant says so when learning the correction |
 | **Memory** | Facts are notes in `Memory/`. The assistant looks them up with a tool; with “small prompts” it also gets the matching ones with the question |
+| **Weekly report** | Optional: every Sunday at 3:00 a neutral model (AI Task, best a local one with thinking on and without the assistant's persona) reviews the week's conversations and writes suggestions as a note into `Reports/`. It is based on a conversation log that stays in Home Assistant for 28 days. Nothing is changed automatically |
 | **Tools** | `remember`, `recall`, `forget`, `learn_instruction`, `forget_instruction` |
 | **Protected rules** | The tools only touch `Memory/` and `Instructions/Learned/`. Your own instructions cannot be changed by voice |
 | **Offline** | A copy is kept in Home Assistant. If the server does not answer within 2 seconds, the assistant works with that copy |
@@ -66,11 +67,15 @@ The folders are named in the language of your Home Assistant when the vault is c
 |---|---|---|
 | Same prompt for every question | on | All corrections always in the prompt, facts only through `recall`. Off = “small prompts” |
 | Characters of matching notes per question | `600` | Only without “same prompt”: upper limit for corrections and facts in the prompt, at most 5 notes. `0` = facts only through the search tool |
+| Log conversations | on | Question, tools, answer and duration for 28 days in Home Assistant, the material of the weekly report |
+| Model for the weekly report | – | AI Task entity; empty = no report. Button “Write weekly report now” to try it |
 | Embedding server | – | OpenAI-compatible address ending in `/v1`, e.g. `http://nas.local:11434/v1` for Ollama. Empty = words only |
 | Embedding model | `embeddinggemma` | Install it on Ollama with `ollama pull embeddinggemma` |
 | API key of the embedding server | – | Only if the server needs one |
 
 Changes in the vault apply to the next conversation, at most 60 seconds later.
+
+After each weekly report the integration fires the event `basaltnotes_report_created` (`title`, `summary` = the summary section, `url` = link to the note in BasaltNotes, `note_id`, `requests`). An automation can use it, for example, to send a push notification with the link.
 
 ## Security
 

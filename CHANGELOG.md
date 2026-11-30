@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0] – 2026-11-30
+
+### Added
+
+- Conversation log: what was asked, which tools ran (and whether they failed), the answer and how long it took are kept for 28 days in Home Assistant's own storage. Only conversation agents are logged. Option “Log conversations”, on by default.
+- Weekly report: every Sunday at 3:00 an AI Task entity chosen in the options (ideally the same local model with thinking on and without the assistant's persona) reviews the week as a neutral reviewer and writes a report with concrete suggestions into the folder `Reports`/`Berichte` of the vault. It gets statistics, failed tool calls, answers that stayed empty, likely corrections by the user, slow requests, a sample of the latest requests, exposed scripts that were not run for 30 days, exposed devices that are unavailable for a week, and the learned corrections. Nothing is changed automatically.
+- Button “Write weekly report now”.
+- Event `basaltnotes_report_created` after each report with `title`, `summary` (the first section), `url` (the note in the BasaltNotes web app), `note_id` and `requests`, for example for a notification by an automation.
+
 ## [0.4.0] – 2026-11-29
 
 ### Changed

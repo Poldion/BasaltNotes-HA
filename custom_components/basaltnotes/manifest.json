@@ -1,15 +1,24 @@
 {
   "domain": "basaltnotes",
   "name": "BasaltNotes",
-  "categories": ["ai_voice.voice_assistants"],
-  "codeowners": ["@Poldion"],
+  "categories": [
+    "ai_voice.voice_assistants"
+  ],
+  "codeowners": [
+    "@Poldion"
+  ],
   "config_flow": true,
-  "dependencies": ["conversation"],
+  "dependencies": [
+    "conversation"
+  ],
   "documentation": "https://github.com/Poldion/BasaltNotes-HA",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Poldion/BasaltNotes-HA/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.4.0"
+  "version": "0.5.0",
+  "after_dependencies": [
+    "ai_task"
+  ]
 }

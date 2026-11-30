@@ -18,6 +18,8 @@ from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -33,12 +35,15 @@ from .const import (
     CONF_EMBEDDING_URL,
     CONF_INSTRUCTIONS_FOLDER,
     CONF_LEARNED_FOLDER,
+    CONF_LOG_CONVERSATIONS,
     CONF_MEMORY_BUDGET,
     CONF_MEMORY_FOLDER,
+    CONF_REVIEW_ENTITY,
     CONF_STABLE_PROMPT,
     CONF_VAULT_ID,
     CONF_VAULT_NAME,
     DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_LOG_CONVERSATIONS,
     DEFAULT_MEMORY_BUDGET,
     DEFAULT_STABLE_PROMPT,
     DEFAULT_VAULT_NAME,
@@ -182,6 +187,10 @@ class BasaltOptionsFlow(OptionsFlow):
                         user_input.get(CONF_EMBEDDING_MODEL) or DEFAULT_EMBEDDING_MODEL
                     ).strip(),
                     CONF_EMBEDDING_KEY: user_input.get(CONF_EMBEDDING_KEY) or "",
+                    CONF_LOG_CONVERSATIONS: bool(
+                        user_input.get(CONF_LOG_CONVERSATIONS, DEFAULT_LOG_CONVERSATIONS)
+                    ),
+                    CONF_REVIEW_ENTITY: user_input.get(CONF_REVIEW_ENTITY) or "",
                 }
             )
         options = self.config_entry.options
@@ -199,6 +208,10 @@ class BasaltOptionsFlow(OptionsFlow):
                         ),
                         probatio.Optional(CONF_EMBEDDING_MODEL): TextSelector(),
                         probatio.Optional(CONF_EMBEDDING_KEY): _TOKEN_SELECTOR,
+                        probatio.Required(CONF_LOG_CONVERSATIONS): BooleanSelector(),
+                        probatio.Optional(CONF_REVIEW_ENTITY): EntitySelector(
+                            EntitySelectorConfig(domain="ai_task")
+                        ),
                     }
                 ),
                 {
@@ -207,6 +220,8 @@ class BasaltOptionsFlow(OptionsFlow):
                     CONF_EMBEDDING_URL: options.get(CONF_EMBEDDING_URL, ""),
                     CONF_EMBEDDING_MODEL: options.get(CONF_EMBEDDING_MODEL, DEFAULT_EMBEDDING_MODEL),
                     CONF_EMBEDDING_KEY: options.get(CONF_EMBEDDING_KEY, ""),
+                    CONF_LOG_CONVERSATIONS: options.get(CONF_LOG_CONVERSATIONS, DEFAULT_LOG_CONVERSATIONS),
+                    CONF_REVIEW_ENTITY: options.get(CONF_REVIEW_ENTITY) or None,
                 },
             ),
         )

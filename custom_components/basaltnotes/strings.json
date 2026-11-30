@@ -42,14 +42,18 @@
           "embedding_url": "Embedding server (optional)",
           "embedding_model": "Embedding model",
           "embedding_api_key": "API key of the embedding server",
-          "stable_prompt": "Same prompt for every question"
+          "stable_prompt": "Same prompt for every question",
+          "log_conversations": "Log conversations",
+          "review_entity": "Model for the weekly report"
         },
         "data_description": {
           "memory_budget": "Only without \"same prompt\": corrections and facts are searched for each question, and only the best matches go into the prompt, up to this length.",
           "embedding_url": "OpenAI-compatible address of the server ending in /v1; for Ollama the server with port 11434 and /v1. Then notes are chosen by meaning, not only by shared words. Empty = words only.",
           "embedding_model": "For Ollama for example embeddinggemma (ollama pull embeddinggemma).",
           "embedding_api_key": "Only if the server needs one.",
-          "stable_prompt": "Recommended for local models: all corrections are always in the prompt and facts are looked up with recall. The model can then reuse its work from the previous request and answers much faster. Off = only the corrections and facts that match the question."
+          "stable_prompt": "Recommended for local models: all corrections are always in the prompt and facts are looked up with recall. The model can then reuse its work from the previous request and answers much faster. Off = only the corrections and facts that match the question.",
+          "log_conversations": "Keeps what was asked, which tools ran and the answers for 28 days in Home Assistant, as material for the weekly report. Nothing leaves Home Assistant.",
+          "review_entity": "AI Task entity that writes a report with suggestions every Sunday at 3:00 into the folder Reports of the vault. Best a local model with thinking on and without the assistant's persona. Empty = no report."
         }
       }
     }
@@ -61,6 +65,11 @@
       },
       "memories": {
         "name": "Remembered facts"
+      }
+    },
+    "button": {
+      "report": {
+        "name": "Write weekly report now"
       }
     }
   }

@@ -7,9 +7,10 @@ import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_TOKEN, CONF_URL, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import BasaltAuthError, BasaltClient, BasaltError
@@ -19,21 +20,28 @@ from .const import (
     CONF_EMBEDDING_URL,
     CONF_INSTRUCTIONS_FOLDER,
     CONF_LEARNED_FOLDER,
+    CONF_LOG_CONVERSATIONS,
     CONF_MEMORY_BUDGET,
     CONF_MEMORY_FOLDER,
+    CONF_REVIEW_ENTITY,
     CONF_STABLE_PROMPT,
     CONF_VAULT_ID,
     DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_LOG_CONVERSATIONS,
     DEFAULT_MEMORY_BUDGET,
     DEFAULT_STABLE_PROMPT,
     DOMAIN,
+    REVIEW_HOUR,
+    REVIEW_WEEKDAY,
 )
+from .conversation_log import ConversationLog
 from .embeddings import Embedder
 from .llm_api import async_register_apis
+from .review import async_create_report
 from .vault import AssistVault
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 UPDATE_INTERVAL = timedelta(minutes=5)
 
 type BasaltConfigEntry = ConfigEntry[DataUpdateCoordinator[None]]
@@ -93,8 +101,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
         update_interval=UPDATE_INTERVAL,
     )
     coordinator.vault = vault
+    coordinator.log = None
+    coordinator.review_entity = entry.options.get(CONF_REVIEW_ENTITY) or None
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
+
+    if entry.options.get(CONF_LOG_CONVERSATIONS, DEFAULT_LOG_CONVERSATIONS):
+        log = ConversationLog(hass, entry.entry_id)
+        await log.async_start()
+        coordinator.log = log
+        entry.async_on_unload(log.async_stop)
+
+        if coordinator.review_entity:
+
+            @callback
+            def _weekly(now) -> None:
+                if now.weekday() == REVIEW_WEEKDAY:
+                    entry.async_create_background_task(
+                        hass, async_report(hass, entry), "basaltnotes_weekly_report"
+                    )
+
+            entry.async_on_unload(
+                async_track_time_change(hass, _weekly, hour=REVIEW_HOUR, minute=0, second=0)
+            )
 
     for unregister in async_register_apis(hass, vault):
         entry.async_on_unload(unregister)
@@ -102,6 +131,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_report(hass: HomeAssistant, entry: BasaltConfigEntry) -> str | None:
+    """Write the weekly report now; return its title, or None if it is not set up or failed."""
+    coordinator = entry.runtime_data
+    if coordinator.log is None or not coordinator.review_entity:
+        return None
+    try:
+        return await async_create_report(
+            hass, coordinator.vault, coordinator.log, coordinator.review_entity, entry.data[CONF_URL]
+        )
+    except Exception:
+        _LOGGER.exception("Could not write the weekly report")
+        return None
 
 
 async def _async_options_changed(hass: HomeAssistant, entry: BasaltConfigEntry) -> None:

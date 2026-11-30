@@ -28,6 +28,7 @@ Notiz, die du in BasaltNotes oder Obsidian lesen und ändern kannst, mit Git-Ver
 | **Keine Doppelten** | Eine Korrektur zur selben Situation in anderen Worten ersetzt die alte, statt eine zweite anzulegen |
 | **Satz-Automationen** | Beantwortet eine Automation mit Satz-Trigger die Formulierung, bevor der Assistent sie hört, sagt er das beim Lernen der Korrektur |
 | **Gedächtnis** | Fakten sind Notizen in `Gedächtnis/`. Der Assistent sucht sie per Werkzeug; bei „Kleine Prompts“ bekommt er die passenden zusätzlich mit der Frage |
+| **Wochenbericht** | Optional: Jeden Sonntag um 3 Uhr prüft ein neutrales Modell (KI-Aufgabe, am besten lokal mit Thinking und ohne die Persönlichkeit des Assistenten) die Gespräche der Woche und schreibt Verbesserungsvorschläge als Notiz in `Berichte/`. Grundlage ist ein Gesprächsprotokoll, das 28 Tage lang nur in Home Assistant liegt. Geändert wird nichts automatisch |
 | **Werkzeuge** | `remember`, `recall`, `forget`, `learn_instruction`, `forget_instruction` |
 | **Geschützte Regeln** | Die Werkzeuge ändern nur `Gedächtnis/` und `Anweisungen/Gelernt/`. Deine eigenen Anweisungen lassen sich nicht per Sprache ändern |
 | **Offline** | Home Assistant behält eine Kopie. Antwortet der Server nicht innerhalb von 2 Sekunden, arbeitet der Assistent mit dieser Kopie |
@@ -66,11 +67,15 @@ Die Ordner heißen so wie die Sprache deines Home Assistant beim Verbinden (Engl
 |---|---|---|
 | Gleicher Prompt für jede Frage | an | Alle Korrekturen immer im Prompt, Fakten nur über `recall`. Aus = „Kleine Prompts“ |
 | Zeichen passender Notizen je Frage | `600` | Nur ohne „Gleicher Prompt“: Obergrenze für Korrekturen und Fakten im Prompt, höchstens 5 Notizen. `0` = Fakten nur über das Suchwerkzeug |
+| Gespräche protokollieren | an | Frage, Werkzeuge, Antwort und Dauer 28 Tage lang in Home Assistant, als Grundlage für den Wochenbericht |
+| Modell für den Wochenbericht | – | KI-Aufgaben-Entität; leer = kein Bericht. Knopf „Wochenbericht jetzt erstellen“ zum Ausprobieren |
 | Embedding-Server | – | OpenAI-kompatible Adresse mit `/v1` am Ende, z. B. `http://nas.local:11434/v1` für Ollama. Leer = nur Wörter |
 | Embedding-Modell | `embeddinggemma` | Auf Ollama mit `ollama pull embeddinggemma` installieren |
 | API-Schlüssel des Embedding-Servers | – | Nur nötig, wenn der Server einen verlangt |
 
 Änderungen im Vault gelten ab dem nächsten Gespräch, spätestens nach 60 Sekunden.
+
+Nach jedem Wochenbericht löst die Integration das Ereignis `basaltnotes_report_created` aus (`title`, `summary` = Kurzfassung, `url` = Link zur Notiz in BasaltNotes, `note_id`, `requests`). Damit kann eine Automation zum Beispiel eine Push-Nachricht mit Link schicken.
 
 ## Sicherheit
 

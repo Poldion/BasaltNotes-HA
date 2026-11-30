@@ -195,10 +195,26 @@ async def test_api_prompt_is_stable_by_default(hass, client):
 
     prompts = []
     for question in ("Wo ist mein Auto?", "Gute Nacht!"):
-        with chat_session.async_get_chat_session(hass) as session, async_get_chat_log(hass, session) as chat_log:
+        with (
+            chat_session.async_get_chat_session(hass) as session,
+            async_get_chat_log(hass, session) as chat_log,
+        ):
             chat_log.async_add_user_content(UserContent(content=question))
             prompts.append((await llm.async_get_api(hass, LLM_API_ID, _context())).api_prompt)
 
     assert prompts[0] == prompts[1]
     assert "Bett-Schaltung an" in prompts[0]
     assert "Reihe 3" not in prompts[0]
+
+
+async def test_report_button_and_reload_with_log(hass, client):
+    entry = await _setup(hass, client, {"log_conversations": True, "review_entity": "ai_task.pruefer"})
+
+    assert hass.states.get("button.assist_wochenbericht_jetzt_erstellen") is not None
+    assert entry.runtime_data.log is not None
+
+    with patch("custom_components.basaltnotes.BasaltClient", return_value=client):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state.value == "loaded"
+    assert await hass.config_entries.async_unload(entry.entry_id)
