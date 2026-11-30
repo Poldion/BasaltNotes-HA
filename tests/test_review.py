@@ -96,6 +96,7 @@ async def test_log_marks_failed_tools(hass):
 async def test_material_finds_failures_corrections_and_unused_scripts(hass, vault, client):
     hass.config.language = "de"
     client.add("Anweisungen/Gelernt", "Wenn ich Gute Nacht sage", "Bett-Schaltung an")
+    client.add("Anweisungen", "Persona", "Du bist GLaDOS.")
     await vault.async_refresh()
     hass.states.async_set("script.alt", "off", {"friendly_name": "Alt", "last_triggered": None})
     log = ConversationLog(hass, "test")
@@ -109,6 +110,7 @@ async def test_material_finds_failures_corrections_and_unused_scripts(hass, vaul
     assert "Kein Gerät" in material
     assert "„Nein, das war falsch“" in material
     assert "Wenn ich Gute Nacht sage: Bett-Schaltung an" in material
+    assert "Du bist GLaDOS." in material
 
 
 async def test_report_is_written_into_the_vault(hass, vault, client):
@@ -138,7 +140,8 @@ async def test_report_is_written_into_the_vault(hass, vault, client):
     assert asked["entity_id"] == "ai_task.pruefer"
     assert "neutraler Prüfer" in asked["instructions"]
     assert events[0].data["title"] == title
-    assert events[0].data["summary"] == "Alles gut."
+    assert events[0].data["summary"].startswith("Alles gut.")
+    assert "kein lesbares JSON" in note["text"]
     assert events[0].data["url"] == f"http://nas.local:4400/assist/note/{note['id']}"
 
     second = await async_create_report(hass, vault, log, "ai_task.pruefer")

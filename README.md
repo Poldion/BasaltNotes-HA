@@ -28,7 +28,7 @@ BasaltNotes or Obsidian, with git history and a trash.
 | **No duplicates** | A correction for the same situation in other words replaces the old one instead of adding a second |
 | **Sentence automations** | If an automation with a sentence trigger answers the wording before the assistant hears it, the assistant says so when learning the correction |
 | **Memory** | Facts are notes in `Memory/`. The assistant looks them up with a tool; with “small prompts” it also gets the matching ones with the question |
-| **Weekly report** | Optional: every Sunday at 3:00 a neutral model (AI Task, best a local one with thinking on and without the assistant's persona) reviews the week's conversations and writes suggestions as a note into `Reports/`. It is based on a conversation log that stays in Home Assistant for 28 days. Nothing is changed automatically |
+| **Weekly report** | Optional: every Sunday at 3:00 a neutral model (AI Task, best a local one with thinking on and without the assistant's persona) reviews the week's conversations and writes suggestions as a note into `Reports/`. It is based on a conversation log that stays in Home Assistant for 28 days. Corrections it is sure about (at most 3 per report) are applied with an “Undo” checkbox; everything else waits with an “Apply” checkbox. Ticked boxes are acted on at the next refresh. Hand-written instructions are never changed automatically |
 | **Tools** | `remember`, `recall`, `forget`, `learn_instruction`, `forget_instruction` |
 | **Protected rules** | The tools only touch `Memory/` and `Instructions/Learned/`. Your own instructions cannot be changed by voice |
 | **Offline** | A copy is kept in Home Assistant. If the server does not answer within 2 seconds, the assistant works with that copy |

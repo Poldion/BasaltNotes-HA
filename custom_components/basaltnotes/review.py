@@ -1,8 +1,8 @@
 """The weekly report: a neutral model looks at the conversation log and suggests improvements.
 
 The report is written by an AI Task entity chosen in the options (ideally the same local model with thinking on and
-without the assistant's persona). It only suggests; nothing is changed automatically. The report is stored as a
-note in the vault's report folder, so it can be read and kept there.
+without the assistant's persona). Corrections the reviewer is sure about are applied (see learning.py), everything
+else waits for a ticked checkbox. The report is stored as a note in the vault's report folder.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .api import BasaltError
+from .learning import Learner, ReportStore, Suggestion, parse_model_json
 
 if TYPE_CHECKING:
     from .conversation_log import ConversationLog, Turn
@@ -50,36 +51,46 @@ TEXTS = {
 spielt eine Persönlichkeit; ihr Ton ist gewollt und kein Fehler. Grundlage sind nur die Daten unten. Erfinde nichts. \
 Reichen die Daten für eine Aussage nicht, sag das.
 
-Schreibe auf Deutsch in Markdown mit genau diesen Abschnitten:
+Prüfe besonders: Fehler von Werkzeugen und erfundene Werkzeugnamen, leere oder ausweichende Antworten, Antworten, \
+die einander oder den Werkzeugergebnissen widersprechen (zum Beispiel eine Tür einmal offen, einmal zu), Antworten \
+ohne nötigen Werkzeugaufruf. Achte auch aufs Lernen: Wo hat der Nutzer korrigiert oder war unzufrieden, ohne dass \
+eine passende Korrektur gespeichert wurde? Sind gespeicherte Korrekturen doppelt, widersprüchlich, zu speziell oder \
+überholt?
 
-## Kurzfassung
-Zwei bis vier Sätze: Wie lief die Woche, was ist das wichtigste Problem.
+Antworte ausschließlich mit einem JSON-Objekt, ohne Text davor oder danach, mit diesen Feldern:
+{
+  "summary": "Zwei bis vier Sätze: wie lief die Woche, was ist das wichtigste Problem",
+  "problems": [{"what": "was passiert ist", "example": "Frage, was der Assistent tat, was falsch war",
+                "cause": "vermutete Ursache"}],
+  "suggestions": [{"kind": "eine der Arten unten", "sure": true,
+                   "when": "nur bei Korrekturen: die Situation als Nebensatz mit Wenn …",
+                   "then": "nur bei Korrekturen: was der Assistent dann tut, mit genauen Werkzeug- oder Gerätenamen",
+                   "old_when": "bei correction_replace und correction_delete: die Situation der vorhandenen \
+Korrektur, wörtlich aus der Liste",
+                   "text": "bei allen anderen Arten: der fertige Satz bzw. was konkret zu tun ist",
+                   "why": "Bezug auf die Daten, mit Beispiel"}],
+  "cleanup": ["ungenutzte Skripte oder dauerhaft nicht verfügbare Geräte, je ein Satz"]
+}
 
-## Probleme
-Je Problem: was passiert ist, ein Beispiel aus den Daten (Frage, was der Assistent tat, was falsch war) und die \
-vermutete Ursache. Prüfe dabei besonders: Fehler von Werkzeugen und erfundene Werkzeugnamen, leere oder ausweichende \
-Antworten, Antworten, die einander oder den Werkzeugergebnissen widersprechen (zum Beispiel eine Tür einmal offen, \
-einmal zu), Antworten ohne nötigen Werkzeugaufruf und Korrekturen durch den Nutzer.
-
-## Vorschläge
-Nummeriert, höchstens acht, das Wichtigste zuerst. Jeder Vorschlag hat genau diese drei Zeilen:
-- **Art:** eine von: Anweisung (Regel für alle Gespräche), Korrektur (Regel für eine bestimmte Situation), \
-Assist-Freigabe (Gerät oder Skript für den Assistenten freigeben oder entfernen), Skript oder Automation (in Home \
-Assistant ändern), Gerät prüfen (Hardware oder Sensor liefert falsche Werte).
-- **Text:** bei Anweisung der fertige Satz für die Anweisungen; bei Korrektur „Wenn …: …“ mit genauen Werkzeug- oder \
-Gerätenamen; sonst konkret, was an welchem Skript, welcher Automation oder welchem Gerät zu tun ist.
-- **Warum:** der Bezug auf die Daten, mit Beispiel.
-
-## Aufräumen
-Ungenutzte Skripte und dauerhaft nicht verfügbare Geräte, die man aus Assist nehmen oder prüfen sollte, sowie \
-doppelte oder widersprüchliche Korrekturen.
-
-Gibt es in einem Abschnitt nichts, schreibe „Nichts.“
+Arten: correction_new (neue Regel für eine bestimmte Situation), correction_replace (vorhandene Korrektur \
+verbessern oder doppelte zusammenfassen), correction_delete (falsche, überholte oder doppelte Korrektur entfernen), \
+instruction (Regel für alle Gespräche), exposure (Gerät oder Skript für den Assistenten freigeben oder entfernen), \
+automation (Skript oder Automation in Home Assistant ändern), device (Hardware oder Sensor liefert falsche Werte).
+Setze "sure" nur auf true, wenn die Daten den Vorschlag eindeutig belegen und er nichts verschlechtern kann; im \
+Zweifel false. Höchstens acht Vorschläge, das Wichtigste zuerst. Gibt es nichts, nimm leere Listen.
 
 DATEN:
 {material}""",
         "head": "Erstellt am {date} von {entity}. Zeitraum: {start} bis {end}, {count} Anfragen.",
         "basis": "## Grundlage",
+        "summary_h": "## Kurzfassung",
+        "problems_h": "## Probleme",
+        "cleanup_h": "## Aufräumen",
+        "cause": "Ursache",
+        "example": "Beispiel",
+        "learning": "Korrekturen durch dich: {now} in dieser Woche, {before} in der Woche davor.",
+        "counts": "{auto} selbst übernommen, {waiting} warten auf dich.",
+        "unparsed": "*Der Prüfer hat kein lesbares JSON geliefert; hier sein Text ohne Kästchen.*",
         "period": "Zeitraum: {start} bis {end}",
         "count": "Anfragen: {count}, Dauer bis zur Antwort im Median {median} s, höchstens {max} s",
         "tools": "Werkzeugaufrufe (Anzahl, davon Fehler):",
@@ -90,6 +101,7 @@ DATEN:
         "sample": "Stichprobe der letzten Anfragen:",
         "unused": f"Für Assist freigegebene Skripte, seit {UNUSED_DAYS} Tagen nicht ausgeführt:",
         "unavailable": f"Für Assist freigegebene Geräte, seit über {UNAVAILABLE_DAYS} Tagen nicht verfügbar:",
+        "instructions_list": "Handgeschriebene Anweisungen (gelten immer, nicht doppelt vorschlagen):",
         "learned": "Gelernte Korrekturen (Situation: was dann zu tun ist):",
         "facts": "Gemerkte Fakten: {count}",
         "none": "keine",
@@ -99,41 +111,49 @@ DATEN:
     "en": {
         "folder": "Reports",
         "title": "Weekly report {year}-W{week:02d}",
-        "instructions": """You are a neutral reviewer. You assess how well a voice assistant in a smart home (Home \
-Assistant) worked during the last seven days and suggest concrete improvements. The assistant plays a persona; its \
-tone is intended and not a fault. Use only the data below. Do not invent anything. If the data is not enough for a \
-statement, say so.
+        "instructions": """You are a neutral reviewer. You assess how well a voice assistant in a smart home (Home Assistant) worked \
+during the last seven days and suggest concrete improvements. The assistant plays a persona; its tone is intended \
+and not a fault. Use only the data below. Do not invent anything. If the data is not enough for a statement, say so.
 
-Write in English in Markdown with exactly these sections:
+Look in particular for: tool errors and invented tool names, empty or evasive answers, answers that contradict each \
+other or the tool results (for example a door once open, once closed), answers without a needed tool call. Also look \
+at learning: where did the user correct the assistant or was unhappy without a fitting correction being stored? Are \
+stored corrections duplicated, contradicting, too specific or outdated?
 
-## Summary
-Two to four sentences: how the week went and what the most important problem is.
+Answer only with a JSON object, without text before or after it, with these fields:
+{
+  "summary": "Two to four sentences: how the week went and the most important problem",
+  "problems": [{"what": "what happened", "example": "question, what the assistant did, what was wrong",
+                "cause": "likely cause"}],
+  "suggestions": [{"kind": "one of the kinds below", "sure": true,
+                   "when": "only for corrections: the situation as a clause starting with When …",
+                   "then": "only for corrections: what the assistant does then, with exact tool or device names",
+                   "old_when": "for correction_replace and correction_delete: the situation of the existing \
+correction, word for word from the list",
+                   "text": "for all other kinds: the finished sentence or what exactly to do",
+                   "why": "reference to the data, with an example"}],
+  "cleanup": ["unused scripts or permanently unavailable devices, one sentence each"]
+}
 
-## Problems
-For each problem: what happened, an example from the data (question, what the assistant did, what was wrong) and \
-the likely cause. Look in particular for: tool errors and invented tool names, empty or evasive answers, answers \
-that contradict each other or the tool results (for example a door once open, once closed), answers without a \
-needed tool call, and corrections by the user.
-
-## Suggestions
-Numbered, at most eight, most important first. Each suggestion has exactly these three lines:
-- **Kind:** one of: instruction (rule for all conversations), correction (rule for one situation), Assist exposure \
-(expose a device or script to the assistant or remove it), script or automation (change in Home Assistant), check \
-device (hardware or sensor reports wrong values).
-- **Text:** for an instruction the finished sentence; for a correction "When …: …" with exact tool or device names; \
-otherwise concretely what to do on which script, automation or device.
-- **Why:** the reference to the data, with an example.
-
-## Clean-up
-Unused scripts and permanently unavailable devices that should be removed from Assist or checked, and duplicate or \
-contradicting corrections.
-
-If a section has nothing, write "Nothing."
+Kinds: correction_new (new rule for one situation), correction_replace (improve an existing correction or merge \
+duplicates), correction_delete (remove a wrong, outdated or duplicate correction), instruction (rule for all \
+conversations), exposure (expose a device or script to the assistant or remove it), automation (change a script or \
+automation in Home Assistant), device (hardware or sensor reports wrong values).
+Set "sure" to true only if the data clearly supports the suggestion and it cannot make anything worse; if in doubt, \
+false. At most eight suggestions, most important first. If there is nothing, use empty lists.
 
 DATA:
 {material}""",
         "head": "Created on {date} by {entity}. Period: {start} to {end}, {count} requests.",
         "basis": "## Basis",
+        "summary_h": "## Summary",
+        "problems_h": "## Problems",
+        "cleanup_h": "## Clean-up",
+        "cause": "Cause",
+        "example": "Example",
+        "learning": "Corrections by you: {now} this week, {before} the week before.",
+        "counts": "{auto} applied by the reviewer, {waiting} waiting for you.",
+        "unparsed": "*The reviewer did not return readable JSON; here is its text without checkboxes.*",
         "period": "Period: {start} to {end}",
         "count": "Requests: {count}, time to answer median {median} s, at most {max} s",
         "tools": "Tool calls (count, of which failed):",
@@ -144,6 +164,7 @@ DATA:
         "sample": "Sample of the latest requests:",
         "unused": f"Scripts exposed to Assist, not run for {UNUSED_DAYS} days:",
         "unavailable": f"Devices exposed to Assist, unavailable for more than {UNAVAILABLE_DAYS} days:",
+        "instructions_list": "Hand-written instructions (always apply, do not suggest them again):",
         "learned": "Learned corrections (situation: what to do then):",
         "facts": "Remembered facts: {count}",
         "none": "none",
@@ -164,6 +185,17 @@ def _turn_line(turn: Turn) -> str:
         for t in turn.tools
     )
     return f"- „{turn.question}“ → [{tools or '-'}] → „{turn.answer or '-'}“ ({turn.seconds} s)"
+
+
+def count_corrections(turns: list[Turn]) -> int:
+    """Count the turns in which the user most likely corrected the answer before."""
+    seen: set[str] = set()
+    count = 0
+    for turn in turns:
+        if turn.conversation_id in seen and CORRECTION.match(turn.question):
+            count += 1
+        seen.add(turn.conversation_id)
+    return count
 
 
 def build_material(hass: HomeAssistant, vault: AssistVault, turns: list[Turn], now: datetime) -> str:
@@ -230,10 +262,16 @@ def build_material(hass: HomeAssistant, vault: AssistVault, turns: list[Turn], n
     lines += ["", t["unused"], *(unused or [f"- {t['none']}"])]
     lines += ["", t["unavailable"], *(unavailable or [f"- {t['none']}"])]
 
+    lines += ["", t["instructions_list"]]
+    lines += [n.text.strip() for n in vault.instructions if n.text.strip()] or [f"- {t['none']}"]
     lines += ["", t["learned"]]
     lines += [f"- {n.title}: {n.text}" for n in vault.learned] or [f"- {t['none']}"]
     lines += ["", t["facts"].format(count=len(vault.memories))]
     return "\n".join(lines)
+
+
+def _short(text: str, limit: int = 300) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _summary(text: str, limit: int = 300) -> str:
@@ -252,16 +290,30 @@ def _summary(text: str, limit: int = 300) -> str:
 
 
 async def async_create_report(
-    hass: HomeAssistant, vault: AssistVault, log: ConversationLog, entity_id: str, web_url: str = ""
+    hass: HomeAssistant,
+    vault: AssistVault,
+    log: ConversationLog,
+    entity_id: str,
+    web_url: str = "",
+    store: ReportStore | None = None,
 ) -> str:
     """Write the weekly report into the vault and return its title.
 
-    Afterwards the event basaltnotes_report_created carries the title, a short summary and the address of the
-    note in the BasaltNotes web app, for example for a notification.
+    The reviewer's suggestions are applied (only corrections it is sure about) or listed with checkboxes; the
+    store remembers them so ticked boxes can be acted on later. Afterwards the event basaltnotes_report_created
+    carries the title, a short summary and the address of the note in the BasaltNotes web app.
     """
     t = texts_for(hass.config.language)
     now = dt_util.utcnow()
     turns = log.since(now - timedelta(days=REPORT_DAYS))
+    corrections_now = count_corrections(turns)
+    corrections_before = count_corrections(
+        [
+            x
+            for x in log.since(now - timedelta(days=2 * REPORT_DAYS))
+            if x.started_at < now - timedelta(days=REPORT_DAYS)
+        ]
+    )
     material = build_material(hass, vault, turns, now)
     response = await hass.services.async_call(
         "ai_task",
@@ -269,15 +321,57 @@ async def async_create_report(
         {
             "task_name": "basaltnotes_weekly_report",
             "entity_id": entity_id,
-            "instructions": t["instructions"].format(material=material),
+            "instructions": t["instructions"].replace("{material}", material),
         },
         blocking=True,
         return_response=True,
     )
-    text = str((response or {}).get("data") or "").strip()
-    if not text:
-        _LOGGER.warning("The weekly report model %s returned no text", entity_id)
-        text = t["no_text"]
+    raw = str((response or {}).get("data") or "").strip()
+    data = parse_model_json(raw) if raw else None
+    learner = Learner(hass, vault, store or ReportStore(hass, "unsaved"))
+    items: dict[str, Suggestion] = {}
+    if data is None:
+        if not raw:
+            _LOGGER.warning("The weekly report model %s returned no text", entity_id)
+        summary = ""
+        text = f"{t['unparsed']}\n\n{raw}" if raw else t["no_text"]
+    else:
+        suggestions = [
+            s
+            for s in (Suggestion.from_model(x) for x in data.get("suggestions") or [] if isinstance(x, dict))
+            if s
+        ]
+        await learner.async_auto_apply(suggestions)
+        auto = [s for s in suggestions if s.state == "auto"]
+        waiting = [s for s in suggestions if s.state != "auto"]
+        items = {f"A{i}": s for i, s in enumerate(auto, 1)} | {f"V{i}": s for i, s in enumerate(waiting, 1)}
+        summary = str(data.get("summary") or "").strip()
+        problems = [p for p in data.get("problems") or [] if isinstance(p, dict)]
+        problem_lines = [
+            f"- **{str(p.get('what', '')).rstrip('.')}.**"
+            + (f" {t['example']}: {p['example']}" if p.get("example") else "")
+            + (f" {t['cause']}: {p['cause']}" if p.get("cause") else "")
+            for p in problems
+        ]
+        cleanup = [f"- {c}" for c in data.get("cleanup") or [] if isinstance(c, str) and c.strip()]
+        none = "Nichts." if t is TEXTS["de"] else "Nothing."
+        text = "\n".join(
+            [
+                t["summary_h"],
+                "",
+                summary or none,
+                "",
+                t["problems_h"],
+                "",
+                *(problem_lines or [none]),
+                "",
+                learner.render(items),
+                "",
+                t["cleanup_h"],
+                "",
+                *(cleanup or [none]),
+            ]
+        )
     local = dt_util.as_local(now)
     year, week, _ = local.isocalendar()
     title = t["title"].format(year=year, week=week)
@@ -294,13 +388,32 @@ async def async_create_report(
         end=local.date(),
         count=len(turns),
     )
-    body = f"{head}\n\n{text}\n\n{t['basis']}\n\n```\n{material}\n```\n"
+    auto_count = sum(key.startswith("A") for key in items)
+    counts = t["counts"].format(auto=auto_count, waiting=len(items) - auto_count)
+    learning = t["learning"].format(now=corrections_now, before=corrections_before)
+    body = f"{head} {learning}\n{counts}\n\n{text}\n\n{t['basis']}\n\n```\n{material}\n```\n"
     note = await vault.client.async_create_note(vault.vault_id, t["folder"], title, body)
     note_id = (note or {}).get("id", "")
+    if store is not None and note_id and items:
+        store.reports[note_id] = {
+            "title": title,
+            "created": now.isoformat(),
+            "items": {key: item.__dict__ for key, item in items.items()},
+        }
+        await store.async_save()
     url = f"{web_url.rstrip('/')}/{vault.vault_id}/note/{note_id}" if web_url and note_id else ""
+    short = _short(summary or _summary(text))
     hass.bus.async_fire(
         EVENT_REPORT_CREATED,
-        {"title": title, "summary": _summary(text), "url": url, "note_id": note_id, "requests": len(turns)},
+        {
+            "title": title,
+            "summary": f"{short} {counts}".strip(),
+            "url": url,
+            "note_id": note_id,
+            "requests": len(turns),
+            "applied": auto_count,
+            "waiting": len(items) - auto_count,
+        },
     )
     _LOGGER.info("Weekly report %s written", title)
     return title

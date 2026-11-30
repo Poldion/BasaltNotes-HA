@@ -104,6 +104,11 @@ class BasaltClient:
         )
         return note["body"]
 
+    async def async_get_note_raw(self, vault: str, note_id: str) -> str:
+        """Return a note's text exactly as stored (with checkboxes and markup), without frontmatter."""
+        note = await self._request("GET", f"/vaults/{quote(vault)}/notes/{quote(note_id)}")
+        return note["body"]
+
     async def async_create_note(self, vault: str, folder: str, title: str, body: str) -> dict[str, Any]:
         """Create a note."""
         return await self._request(

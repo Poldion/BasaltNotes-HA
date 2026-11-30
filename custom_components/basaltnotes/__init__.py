@@ -36,6 +36,7 @@ from .const import (
 )
 from .conversation_log import ConversationLog
 from .embeddings import Embedder
+from .learning import Learner, ReportStore
 from .llm_api import async_register_apis
 from .review import async_create_report
 from .vault import AssistVault
@@ -84,9 +85,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
             raise ConfigEntryNotReady(str(err)) from err
         _LOGGER.warning("BasaltNotes not reachable, using the last known copy: %s", err)
 
+    reports = ReportStore(hass, entry.entry_id)
+    await reports.async_load()
+
     async def _async_update() -> None:
         try:
             await vault.async_refresh()
+            if reports.reports:
+                try:
+                    await Learner(hass, vault, reports).async_process()
+                except BasaltError:
+                    raise
+                except Exception:
+                    _LOGGER.exception("Could not act on ticked boxes in the weekly reports")
         except BasaltAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except BasaltError as err:
@@ -103,6 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
     coordinator.vault = vault
     coordinator.log = None
     coordinator.review_entity = entry.options.get(CONF_REVIEW_ENTITY) or None
+    coordinator.reports = reports
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
 
@@ -140,7 +152,12 @@ async def async_report(hass: HomeAssistant, entry: BasaltConfigEntry) -> str | N
         return None
     try:
         return await async_create_report(
-            hass, coordinator.vault, coordinator.log, coordinator.review_entity, entry.data[CONF_URL]
+            hass,
+            coordinator.vault,
+            coordinator.log,
+            coordinator.review_entity,
+            entry.data[CONF_URL],
+            coordinator.reports,
         )
     except Exception:
         _LOGGER.exception("Could not write the weekly report")

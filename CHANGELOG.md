@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0] – 2026-11-30
+
+### Added
+
+- The weekly report learns: the reviewer returns its suggestions as JSON with a kind and whether it is sure. Corrections it is sure about (new, merged, replaced or deleted; at most 3 per report) are applied right away and listed under “Applied by the reviewer” with an *Undo* checkbox. Everything else is listed under “Waiting for you” with an *Apply* checkbox (corrections and instructions) or a *Done* checkbox (scripts, automations, devices, which the integration does not change). Ticked boxes are picked up at the next refresh (at most 5 minutes) and the line then says when it was applied or undone.
+- Hand-written instructions are never changed automatically; an accepted instruction is added to its own note “Additions from weekly reports”.
+- The report shows how often the user corrected the assistant this week and the week before.
+- The reviewer also gets the hand-written instructions, so it does not suggest rules that already exist.
+
+### Changed
+
+- The report sections are written by the integration from the reviewer's JSON, so the format is always the same. If the reviewer returns no readable JSON, its text is kept without checkboxes.
+
 ## [0.5.1] – 2026-11-30
 
 ### Fixed

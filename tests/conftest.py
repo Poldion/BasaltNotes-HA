@@ -73,6 +73,10 @@ class FakeClient:
         self.text_requests += 1
         return self.notes[note_id]["text"]
 
+    async def async_get_note_raw(self, vault, note_id):
+        self._check()
+        return self.notes[note_id]["text"]
+
     async def async_create_note(self, vault, folder, title, body):
         self._check()
         return self.notes[self.add(folder, title, body)]
