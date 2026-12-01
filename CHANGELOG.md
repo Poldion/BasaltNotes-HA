@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] – 2026-12-01
+
+### Added
+
+- House description: the notes in the vault folder `House description` (`Hausbeschreibung` in German) are given to the reviewer for every weekly report and analysis, so it knows how the home works (for example that alarms ring on the satellites and automations only set them). The assistant itself does not get them, so its prompt stays short.
+
 ## [0.7.6] – 2026-12-01
 
 ### Changed

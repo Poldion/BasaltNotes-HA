@@ -177,3 +177,22 @@ async def test_accepted_instruction_goes_into_its_own_note(hass, vault, client):
 def test_json_is_found_in_prose():
     assert parse_model_json('Hier: {"summary": "a"} fertig')["summary"] == "a"
     assert parse_model_json("kein json") is None
+
+
+async def test_report_gets_the_house_description(hass, vault, client):
+    client.add("Hausbeschreibung", "Räume", "Das Labor ist das Arbeitszimmer.")
+    asked = {}
+
+    async def generate(call):
+        asked.update(call.data)
+        return {"data": json.dumps({"summary": "ok"})}
+
+    hass.config.language = "de"
+    hass.services.async_register(
+        "ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY
+    )
+    await async_create_report(
+        hass, vault, ConversationLog(hass, "test"), "ai_task.pruefer", "", ReportStore(hass, "t")
+    )
+
+    assert "Das Labor ist das Arbeitszimmer." in asked["instructions"]

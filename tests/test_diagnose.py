@@ -91,6 +91,7 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
     async def automations(hass_, entity_ids, entries, related=None):
         return ["automation.bewegungslicht_schlafzimmer:", '{"use_blueprint": {}}', "Achtung: motion_bypass"]
 
+    client.add("Hausbeschreibung", "Hausbeschreibung", "Wecker klingeln auf den Satelliten selbst.")
     analyst = Analyst(hass, vault, "ai_task.pruefer", "http://nas.local:4400")
     with (
         patch.object(diagnose, "async_logbook", logbook),
@@ -107,6 +108,8 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
     assert "durch Bewegungslicht Schlafzimmer" in note["text"]
     assert "Warum geht das Licht im Bett an?" in asked["instructions"]
     assert "Achtung: motion_bypass" in asked["instructions"]
+    assert "HAUSBESCHREIBUNG" in asked["instructions"]
+    assert "Wecker klingeln auf den Satelliten selbst." in asked["instructions"]
     assert announced[0]["entity_id"] == "assist_satellite.schlafzimmer"
     assert announced[0]["message"] == "Die Bett-Schaltung wirkt nicht."
     assert events[0].data["summary"] == "Die Bett-Schaltung wirkt nicht."

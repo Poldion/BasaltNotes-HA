@@ -31,6 +31,7 @@ BasaltNotes or Obsidian, with git history and a trash.
 | **Weekly report** | Optional: every Sunday at 3:00 a neutral model (AI Task, best a local one with thinking on and without the assistant's persona) reviews the week's conversations and writes suggestions as a note into `Reports/`. It is based on a conversation log that stays in Home Assistant for 28 days. Corrections it is sure about (at most 3 per report) are applied with an “Undo” checkbox; everything else waits with an “Apply” checkbox. Ticked boxes are acted on at the next refresh. Hand-written instructions are never changed automatically |
 | **Why?** | Tool `what_happened`: "Why did the light turn on?" – the assistant reads the logbook and tells who or what switched it |
 | **Think about it** | Tool `deep_analysis`: on "think about it", "analyse" or "find out" the report model checks logbook and automations in the background (read only) and announces the result; the full analysis goes to `Analyses/` |
+| **House description** | Notes in the folder `House description/` tell the reviewer (weekly report, analyses) how the home works. The assistant itself does not get them |
 | **Tools** | `remember`, `recall`, `forget`, `learn_instruction`, `forget_instruction` |
 | **Protected rules** | The tools only touch `Memory/` and `Instructions/Learned/`. Your own instructions cannot be changed by voice |
 | **Offline** | A copy is kept in Home Assistant. If the server does not answer within 2 seconds, the assistant works with that copy |

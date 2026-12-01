@@ -21,7 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .api import BasaltError
-from .learning import Learner, ReportStore, Suggestion, parse_model_json
+from .learning import Learner, ReportStore, Suggestion, async_house_description, parse_model_json
 
 if TYPE_CHECKING:
     from .conversation_log import ConversationLog, Turn
@@ -317,6 +317,8 @@ async def async_create_report(
         ]
     )
     material = build_material(hass, vault, turns, now)
+    if house := await async_house_description(vault, hass.config.language):
+        material = f"{house}\n\n{material}"
     try:
         # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
         async with asyncio.timeout(REPORT_TIMEOUT):

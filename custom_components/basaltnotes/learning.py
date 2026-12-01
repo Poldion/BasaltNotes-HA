@@ -149,6 +149,33 @@ def parse_model_json(text: str) -> dict[str, Any] | None:
     return None
 
 
+HOUSE_FOLDER = {"de": "Hausbeschreibung", "en": "House description"}
+HOUSE_HEADING = {
+    "de": "HAUSBESCHREIBUNG (Wissen des Besitzers über sein Zuhause; gilt als zutreffend):",
+    "en": "HOUSE DESCRIPTION (what the owner knows about the home; take it as true):",
+}
+MAX_HOUSE = 8000
+
+
+async def async_house_description(vault: AssistVault, language: str) -> str:
+    """Return the notes of the house description folder for the reviewer, or "" if there are none.
+
+    The assistant itself does not get them: they would make every prompt longer.
+    """
+    lang = "de" if language.lower().startswith("de") else "en"
+    try:
+        notes = await vault.client.async_list_notes(vault.vault_id, HOUSE_FOLDER[lang])
+        texts = [
+            (await vault.client.async_get_note_text(vault.vault_id, note["id"])).strip()
+            for note in sorted(notes, key=lambda n: n.get("path", ""))
+        ]
+    except BasaltError as err:
+        _LOGGER.debug("No house description: %s", err)
+        return ""
+    body = "\n\n".join(text for text in texts if text)
+    return f"{HOUSE_HEADING[lang]}\n{body[:MAX_HOUSE]}" if body else ""
+
+
 class ReportStore:
     """Remembers the suggestions of the latest reports, so ticked boxes can be acted on."""
 

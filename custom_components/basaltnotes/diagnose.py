@@ -21,7 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .embeddings import Embedder, EmbeddingError, cosine
-from .learning import parse_model_json
+from .learning import async_house_description, parse_model_json
 from .vault import _words
 
 if TYPE_CHECKING:
@@ -457,6 +457,8 @@ class Analyst:
         else:
             lines += ["", t["index"], *_index(hass)]
         material = "\n".join(lines).strip() or "-"
+        if house := await async_house_description(self.vault, hass.config.language):
+            material = f"{house}\n\n{material}"
         try:
             # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
             async with asyncio.timeout(ANALYSIS_TIMEOUT):
