@@ -1,5 +1,7 @@
 """The logbook query and the automation check against Home Assistant's real recorder and automation code."""
 
+from pathlib import Path
+
 import pytest
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
 
@@ -53,3 +55,60 @@ async def test_what_happened_reads_the_logbook_with_the_cause(recorder_mock, has
 
     material = await _automation_material(hass, ["input_boolean.licht"], [])
     assert any("automation.bewegungslicht" in line for line in material), material
+
+
+BLUEPRINT = """
+blueprint:
+  name: Testlicht
+  domain: automation
+  input:
+    sensor:
+      name: Bewegungsmelder
+    bypass_stop:
+      name: Bypass – Licht bleibt
+      description: Solange dieser Schalter an ist, ändert die Automation das Licht nicht.
+      default: []
+triggers:
+  - trigger: state
+    entity_id: !input sensor
+    to: "on"
+actions:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.licht
+"""
+
+
+async def test_blueprint_inputs_are_checked(hass):
+    path = Path(hass.config.path("blueprints/automation/test/testlicht.yaml"))
+    await hass.async_add_executor_job(
+        lambda: (path.parent.mkdir(parents=True, exist_ok=True), path.write_text(BLUEPRINT))
+    )
+    assert await async_setup_component(
+        hass, "input_boolean", {"input_boolean": {"licht": {"name": "Bettlicht"}}}
+    )
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "id": "bp",
+                "alias": "Bewegungslicht",
+                "use_blueprint": {
+                    "path": "test/testlicht.yaml",
+                    "input": {
+                        "sensor": "binary_sensor.bewegung",
+                        "bypass_stop": ["input_boolean.bett"],
+                        "veraltet": "x",
+                    },
+                },
+            }
+        },
+    )
+    await hass.async_block_till_done()
+
+    material = "\n".join(await _automation_material(hass, ["input_boolean.licht"], []))
+
+    assert "use_blueprint" in material
+    assert "veraltet" in material.split("nicht kennt")[-1]
+    assert "bypass_stop: Bypass – Licht bleibt – Solange dieser Schalter an ist" in material

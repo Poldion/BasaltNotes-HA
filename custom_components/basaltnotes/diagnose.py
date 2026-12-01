@@ -233,7 +233,13 @@ async def _automation_material(
         entity = component.get_entity(automation_id) if component else None
         if entity is None:
             continue
-        config = getattr(entity, "raw_blueprint_inputs", None) or getattr(entity, "raw_config", None) or {}
+        # Blueprint automations: the inputs as written (short and meaningful) instead of the expanded config
+        config = (
+            getattr(entity, "_blueprint_inputs", None)
+            or getattr(entity, "_raw_blueprint_inputs", None)
+            or getattr(entity, "raw_config", None)
+            or {}
+        )
         text = json.dumps(config, ensure_ascii=False, default=str)
         lines += ["", f"{automation_id}:", text[:MAX_CONFIG]]
         blueprint = config.get("use_blueprint") if isinstance(config, dict) else None

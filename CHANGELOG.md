@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.2] – 2026-12-01
+
+### Fixed
+
+- The thorough analysis got the expanded configuration of blueprint automations instead of their inputs, so the blueprint check and the meaning of the inputs were missing. It now reads the blueprint inputs as written.
+
 ## [0.7.1] – 2026-12-01
 
 ### Fixed
