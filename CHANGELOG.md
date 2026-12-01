@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1] – 2026-12-01
+
+### Fixed
+
+- The thorough analysis now also gets the meaning of each blueprint input in use (name and description from the blueprint), and is told that older logbook events may stem from an earlier configuration. Before, it judged inputs by their names only and could suggest the opposite of what was needed.
+
 ## [0.7.0] – 2026-12-01
 
 ### Added

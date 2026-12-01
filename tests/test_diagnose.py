@@ -117,3 +117,10 @@ async def test_analysis_needs_a_reviewer(hass, vault):
     hass.config.language = "de"
     result = Analyst(hass, vault, None, "").start("Warum?", [], None, None)
     assert result == {"started": False, "say": diagnose.texts_for("de")["not_set_up"]}
+
+
+def test_blueprint_input_meaning_is_short():
+    spec = {"name": "Bypass – Licht bleibt", "description": "Hält das Licht im aktuellen Zustand. " * 30}
+    text = diagnose._meaning(spec)
+    assert text.startswith("Bypass – Licht bleibt – Hält das Licht")
+    assert len(text) <= diagnose.MAX_MEANING + 1

@@ -31,6 +31,7 @@ MAX_ENTITIES = 5
 MAX_EVENTS = 40
 ANALYSIS_HOURS = 48
 MAX_CONFIG = 6000
+MAX_MEANING = 400
 
 TEXTS = {
     "de": {
@@ -48,7 +49,9 @@ TEXTS = {
 
 Finde anhand der Daten unten heraus, was passiert ist und warum. Prüfe besonders die Konfiguration der beteiligten \\
 Automationen: Bedingungen, Auslöser, Bypass- und Zeitfenster-Einstellungen, und Eingaben, die der Blueprint nicht \\
-kennt (die wirken nicht). Du darfst nichts ändern, nur erklären. Erfinde nichts; reichen die Daten nicht, sag das.
+kennt (die wirken nicht). Richte dich nach der Bedeutung der Eingaben laut Blueprint, nicht nur nach ihrem Namen. \
+Die Konfiguration ist die aktuelle; ältere Ereignisse im Logbuch können noch von einer früheren Konfiguration \
+stammen, achte auf das Datum. Du darfst nichts ändern, nur erklären. Erfinde nichts; reichen die Daten nicht, sag das.
 
 Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
 {"short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
@@ -61,6 +64,7 @@ DATEN:
         "automations": "Automationen, die diese Geräte nutzen oder geschaltet haben (Konfiguration, nur lesend):",
         "unknown_inputs": "Achtung: Eingaben, die der Blueprint {path} nicht kennt und die deshalb nicht wirken: "
         "{inputs}",
+        "input_meanings": "Bedeutung der verwendeten Eingaben laut Blueprint {path}:",
         "analysis_h": "## Analyse",
         "suggestion_h": "## Vorschlag",
         "basis_h": "## Grundlage",
@@ -91,7 +95,9 @@ DATEN:
 
 Use the data below to find out what happened and why. Check in particular the configuration of the automations \\
 involved: conditions, triggers, bypass and time window settings, and inputs the blueprint does not know (they have \\
-no effect). You must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
+no effect). Go by the meaning of the inputs according to the blueprint, not only by their names. The \
+configuration is the current one; older logbook events may stem from an earlier configuration, mind the dates. You \
+must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
 
 Answer only with a JSON object without text before or after it:
 {"short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
@@ -103,6 +109,7 @@ DATA:
         "logbook": "Logbook of the last {hours} hours for {name} ({entity_id}):",
         "automations": "Automations that use or switched these devices (configuration, read only):",
         "unknown_inputs": "Attention: inputs the blueprint {path} does not know, so they have no effect: {inputs}",
+        "input_meanings": "Meaning of the inputs in use according to the blueprint {path}:",
         "analysis_h": "## Analysis",
         "suggestion_h": "## Suggestion",
         "basis_h": "## Basis",
@@ -236,10 +243,25 @@ async def _automation_material(
             except Exception as err:  # noqa: BLE001 - the analysis goes on without the check
                 _LOGGER.debug("Blueprint %s not readable: %s", blueprint.get("path"), err)
                 continue
-            unknown = sorted(set(blueprint.get("input") or {}) - set(known))
+            used = blueprint.get("input") or {}
+            unknown = sorted(set(used) - set(known))
             if unknown:
                 lines.append(t["unknown_inputs"].format(path=blueprint["path"], inputs=", ".join(unknown)))
+            # what the inputs in use mean, from the blueprint itself
+            meanings = [
+                f"- {key}: {_meaning(known[key])}"
+                for key in used
+                if key in known and isinstance(known[key], dict) and _meaning(known[key])
+            ]
+            if meanings:
+                lines += [t["input_meanings"].format(path=blueprint["path"]), *meanings]
     return lines
+
+
+def _meaning(spec: dict[str, Any]) -> str:
+    """Return name and description of a blueprint input, shortened."""
+    text = " – ".join(str(spec[k]).replace("\n", " ") for k in ("name", "description") if spec.get(k))
+    return text[:MAX_MEANING] + ("…" if len(text) > MAX_MEANING else "")
 
 
 def _satellite_of(hass: HomeAssistant, device_id: str | None) -> str | None:
