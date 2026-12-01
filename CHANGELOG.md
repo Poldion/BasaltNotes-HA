@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.6] – 2026-12-01
+
+### Changed
+
+- With an embedding server set up, the thorough analysis finds the automations and scripts that fit a question by meaning (name and description), not only by shared words. Their vectors are cached and only embedded again when they change. Without the server, or if it does not answer, the words decide as before.
+
 ## [0.7.5] – 2026-12-01
 
 ### Fixed

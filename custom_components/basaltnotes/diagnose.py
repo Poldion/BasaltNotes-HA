@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .embeddings import Embedder, EmbeddingError, cosine
 from .learning import parse_model_json
 from .vault import _words
 
@@ -35,6 +36,11 @@ ANALYSIS_HOURS = 48
 MAX_CONFIG = 6000
 MAX_MEANING = 400
 MAX_RELATED = 4
+MAX_ROUTINE_TEXT = 400
+EMBED_BATCH = 64
+# as for notes in vault.py: fitting texts mostly score 0.38–0.70 with EmbeddingGemma, unrelated ones below 0.30
+MEANING_MIN = 0.36
+MEANING_SPREAD = 0.12
 MAX_CONFIGS = 8
 ANALYSIS_TIMEOUT = 600
 
@@ -237,11 +243,61 @@ def find_related(hass: HomeAssistant, question: str) -> list[str]:
         )
         found = _words(text)
         # by a shared stem, so "Weckers" finds "Wecker stellen"
-        hits = sum(1 for word in words if any(f.startswith(word[:5]) or word.startswith(f[:5]) for f in found))
+        hits = sum(
+            1 for word in words if any(f.startswith(word[:5]) or word.startswith(f[:5]) for f in found)
+        )
         if hits:
             scored.append((hits, state.entity_id))
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [entity_id for _, entity_id in scored[:MAX_RELATED]]
+
+
+def _routine_text(hass: HomeAssistant, state) -> str:
+    """Return what an automation or script is about: its name and description."""
+    entity = _component_entity(hass, state.entity_id)
+    config = getattr(entity, "raw_config", None) or {}
+    description = str(config.get("description") or "") if isinstance(config, dict) else ""
+    return f"{state.attributes.get('friendly_name', state.entity_id)}. {description}".strip()[
+        :MAX_ROUTINE_TEXT
+    ]
+
+
+async def async_find_related(
+    hass: HomeAssistant, question: str, embedder: Embedder | None, cache: dict[str, tuple[str, list[float]]]
+) -> list[str]:
+    """Return automations and scripts that fit the question: by meaning (embeddings) and by words.
+
+    The vectors of the routines are cached by their text, so only new or changed ones are embedded again.
+    Without an embedding server, or if it does not answer, the words decide.
+    """
+    by_words = find_related(hass, question)
+    if embedder is None:
+        return by_words
+    texts = {
+        state.entity_id: _routine_text(hass, state)
+        for state in hass.states.async_all(("automation", "script"))
+    }
+    for entity_id in [e for e in cache if e not in texts]:
+        del cache[entity_id]
+    missing = [entity_id for entity_id, text in texts.items() if cache.get(entity_id, ("",))[0] != text]
+    try:
+        for start in range(0, len(missing), EMBED_BATCH):
+            batch = missing[start : start + EMBED_BATCH]
+            vectors = await embedder.async_embed([texts[e] for e in batch], query=False)
+            for entity_id, vector in zip(batch, vectors, strict=True):
+                cache[entity_id] = (texts[entity_id], vector)
+        question_vector = (await embedder.async_embed([question], query=True))[0]
+    except EmbeddingError as err:
+        _LOGGER.debug("Embeddings not available, words decide: %s", err)
+        return by_words
+    scored = sorted(
+        ((cosine(question_vector, cache[e][1]), e) for e in texts if e in cache), key=lambda item: -item[0]
+    )
+    best = scored[0][0] if scored else 0.0
+    by_meaning = [e for score, e in scored if score >= MEANING_MIN and score >= best - MEANING_SPREAD][
+        :MAX_RELATED
+    ]
+    return list(dict.fromkeys(by_meaning + by_words))[: MAX_RELATED + 2]
 
 
 def _component_entity(hass: HomeAssistant, entity_id: str):
@@ -347,6 +403,8 @@ class Analyst:
         self.review_entity = review_entity
         self.web_url = web_url
         self.running = False
+        # entity id -> (text, vector) of the automations and scripts, for matching by meaning
+        self._vectors: dict[str, tuple[str, list[float]]] = {}
 
     def start(
         self, question: str, names: list[str], device_id: str | None, area_id: str | None
@@ -383,7 +441,7 @@ class Analyst:
             entity_ids += find_entities(hass, name, area_id)
         entity_ids = list(dict.fromkeys(entity_ids))[:MAX_ENTITIES]
         # Questions about a routine ("Gute Nacht", "Wecker") name automations and scripts rather than devices
-        related = find_related(hass, question)
+        related = await async_find_related(hass, question, self.vault.embedder, self._vectors)
         lines: list[str] = []
         all_entries: list[dict[str, Any]] = []
         for entity_id in entity_ids + related:

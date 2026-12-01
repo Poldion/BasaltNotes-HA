@@ -149,3 +149,23 @@ async def test_analysis_stops_after_the_time_limit(hass, vault, client):
 
     note = next(n for n in client.notes.values() if n["title"] == title)
     assert diagnose.texts_for("de")["timeout"] in note["text"]
+
+
+async def test_routines_are_found_by_meaning(hass, smart_vault, embedder):
+    hass.states.async_set("script.wecker_stellen", "off", {"friendly_name": "Wecker stellen"})
+    hass.states.async_set("automation.flurlicht", "on", {"friendly_name": "Licht im Flur"})
+    cache = {}
+
+    # "Timer" and "Wecker" share no word, but the same meaning
+    related = await diagnose.async_find_related(hass, "Welcher Timer klingelt morgen früh?", embedder, cache)
+    assert related == ["script.wecker_stellen"]
+    assert diagnose.find_related(hass, "Welcher Timer klingelt morgen früh?") == []
+
+    calls = embedder.calls
+    await diagnose.async_find_related(hass, "Welcher Timer klingelt?", embedder, cache)
+    assert embedder.calls == calls + 1  # only the question, the routines come from the cache
+
+    embedder.offline = True
+    assert await diagnose.async_find_related(hass, "Wecker stellen", embedder, {}) == [
+        "script.wecker_stellen"
+    ]
