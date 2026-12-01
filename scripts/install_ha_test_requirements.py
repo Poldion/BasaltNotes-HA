@@ -13,7 +13,7 @@ import sys
 import homeassistant.components
 
 COMPONENTS = Path(homeassistant.components.__file__).parent
-DOMAINS = ["conversation", "intent", "http", "media_source", "stream", "ffmpeg"]
+DOMAINS = ["conversation", "intent", "http", "media_source", "stream", "ffmpeg", "logbook", "frontend", "recorder"]
 
 requirements = sorted(
     {

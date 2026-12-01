@@ -205,7 +205,9 @@ TEXTS = {
         ),
         "tools": (
             "Merken: remember. Früher Gemerktes suchen: recall. Löschen: forget. Sagt der Nutzer, dass du etwas falsch "
-            "gemacht hast: Führe das Gewünschte aus und rufe learn_instruction auf. Korrektur löschen: forget_instruction."
+            "gemacht hast: Führe das Gewünschte aus und rufe learn_instruction auf. Korrektur löschen: forget_instruction. "
+            "Warum etwas passiert ist (Licht an, Tür auf …): what_happened. Sagt der Nutzer „denk darüber nach“, "
+            "„analysier“ oder „finde heraus“: deep_analysis."
         ),
         "remember": "Speichert einen Fakt dauerhaft (z. B. 'Das Auto steht in Reihe 3').",
         "remember_text": "Der Fakt als vollständiger Satz",
@@ -252,7 +254,8 @@ TEXTS = {
         "tools": (
             "To keep something: remember. To look up something kept earlier: recall. To delete: forget. If the user says "
             "you did something wrong: do what they wanted and call learn_instruction. To delete a correction: "
-            "forget_instruction."
+            "forget_instruction. Why something happened (light on, door open …): what_happened. If the user says "
+            '"think about it", "analyse" or "find out": deep_analysis.'
         ),
         "remember": "Stores a fact permanently (e.g. 'The car is parked in row 3').",
         "remember_text": "The fact as a complete sentence",

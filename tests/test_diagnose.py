@@ -1,0 +1,119 @@
+"""Tests for the fast logbook answer and the background analysis."""
+
+import json
+from unittest.mock import patch
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.basaltnotes import diagnose
+from custom_components.basaltnotes.diagnose import Analyst, describe, find_entities
+from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.core import SupportsResponse
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+ENTRIES = [
+    {
+        "when": "2026-12-01T00:08:35+01:00",
+        "name": "Bettbeleuchtung",
+        "entity_id": "light.bett",
+        "state": "on",
+        "context_name": "Bewegungslicht Schlafzimmer",
+        "context_entity_id": "automation.bewegungslicht_schlafzimmer",
+    },
+    {
+        "when": "2026-12-01T00:09:34+01:00",
+        "name": "Bettbeleuchtung",
+        "entity_id": "light.bett",
+        "state": "off",
+    },
+]
+
+
+def _expose(hass, entity_id, name):
+    hass.states.async_set(entity_id, "off", {"friendly_name": name})
+    async_expose_entity(hass, "conversation", entity_id, True)
+
+
+async def test_find_entities_by_name(hass):
+    hass.config.language = "de"
+    _expose(hass, "light.bett", "Bettbeleuchtung")
+    _expose(hass, "light.flur", "Flurlicht")
+    hass.states.async_set("light.geheim", "off", {"friendly_name": "Bettlampe geheim"})
+
+    assert find_entities(hass, "Bettbeleuchtung") == ["light.bett"]
+    assert find_entities(hass, "licht im keller") == []
+
+
+def test_describe_names_the_cause():
+    text = describe(ENTRIES[0], diagnose.texts_for("de"))
+    assert ":08:35" in text
+    assert "Bettbeleuchtung: on" in text
+    assert "durch Bewegungslicht Schlafzimmer" in text
+
+
+async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
+    hass.config.language = "de"
+    _expose(hass, "light.bett", "Bettbeleuchtung")
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test", "sat")}
+    )
+    er.async_get(hass).async_get_or_create(
+        "assist_satellite", "test", "sat", device_id=device.id, suggested_object_id="schlafzimmer"
+    )
+    asked, announced, events = {}, [], []
+
+    async def generate(call):
+        asked.update(call.data)
+        return {
+            "data": json.dumps(
+                {
+                    "short": "Die Bett-Schaltung wirkt nicht.",
+                    "analysis": "Weil …",
+                    "suggestion": "Bypass eintragen.",
+                }
+            )
+        }
+
+    async def announce(call):
+        announced.append(call.data)
+
+    hass.services.async_register(
+        "ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register("assist_satellite", "announce", announce)
+    hass.bus.async_listen("basaltnotes_analysis_done", events.append)
+
+    async def logbook(hass_, entity_ids, hours):
+        return ENTRIES
+
+    async def automations(hass_, entity_ids, entries):
+        return ["automation.bewegungslicht_schlafzimmer:", '{"use_blueprint": {}}', "Achtung: motion_bypass"]
+
+    analyst = Analyst(hass, vault, "ai_task.pruefer", "http://nas.local:4400")
+    with (
+        patch.object(diagnose, "async_logbook", logbook),
+        patch.object(diagnose, "_automation_material", automations),
+    ):
+        title = await analyst.async_analyse(
+            "Warum geht das Licht im Bett an?", ["Bettbeleuchtung"], device.id, None
+        )
+        await hass.async_block_till_done()
+
+    note = next(n for n in client.notes.values() if n["title"] == title)
+    assert note["path"].startswith("Analysen/")
+    assert "Bypass eintragen." in note["text"]
+    assert "durch Bewegungslicht Schlafzimmer" in note["text"]
+    assert "Warum geht das Licht im Bett an?" in asked["instructions"]
+    assert "Achtung: motion_bypass" in asked["instructions"]
+    assert announced[0]["entity_id"] == "assist_satellite.schlafzimmer"
+    assert announced[0]["message"] == "Die Bett-Schaltung wirkt nicht."
+    assert events[0].data["summary"] == "Die Bett-Schaltung wirkt nicht."
+    assert events[0].data["url"].startswith("http://nas.local:4400/assist/note/")
+
+
+async def test_analysis_needs_a_reviewer(hass, vault):
+    hass.config.language = "de"
+    result = Analyst(hass, vault, None, "").start("Warum?", [], None, None)
+    assert result == {"started": False, "say": diagnose.texts_for("de")["not_set_up"]}

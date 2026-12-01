@@ -12,6 +12,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, ll
 
 from .api import BasaltError
 from .const import DOMAIN, LLM_API_ASSIST_ID, LLM_API_ID
+from .diagnose import async_what_happened, texts_for as diagnose_texts
 from .triggers import async_find_trigger
 from .vault import AssistVault
 
@@ -31,7 +32,7 @@ class _VaultTool(llm.Tool):
         """Run the tool; a server problem is reported to the model, so it can tell the user."""
         self.hass = hass
         try:
-            return await self._async_run(tool_input.tool_args)
+            return llm.ToolResult(data=await self._async_run(tool_input.tool_args))
         except BasaltError as err:
             return llm.ToolResult(data={"ok": False, "error": str(err)}, error=True)
 
@@ -138,6 +139,79 @@ class ForgetInstructionTool(_VaultTool):
         return {"ok": await self.vault.async_forget_learned(args["when"])}
 
 
+def _area_of(hass: HomeAssistant, device_id: str | None) -> str | None:
+    if device_id and (device := dr.async_get(hass).async_get(device_id)):
+        return device.area_id
+    return None
+
+
+class WhatHappenedTool(llm.Tool):
+    """Fast: what happened to a device and who or what caused it (logbook)."""
+
+    name = "what_happened"
+    integration = DOMAIN
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True)
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the tool."""
+        texts = diagnose_texts(hass.config.language)
+        self.description = texts["what_tool"]
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("name", description=texts["what_name"]): str,
+                probatio.Optional("hours", description=texts["what_hours"]): probatio.Coerce(int),
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Look it up in the logbook."""
+        hours = max(1, min(168, int(tool_input.tool_args.get("hours") or 24)))
+        data = await async_what_happened(
+            hass, tool_input.tool_args["name"], hours, _area_of(hass, llm_context.device_id)
+        )
+        return llm.ToolResult(data=data, error="error" in data)
+
+
+class DeepAnalysisTool(llm.Tool):
+    """Slow: hand a question to the reviewer, who analyses logbook and automations in the background."""
+
+    name = "deep_analysis"
+    integration = DOMAIN
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=False)
+
+    def __init__(self, hass: HomeAssistant, vault: AssistVault) -> None:
+        """Initialize the tool."""
+        texts = diagnose_texts(hass.config.language)
+        self.vault = vault
+        self.description = texts["deep_tool"]
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("question", description=texts["deep_question"]): str,
+                probatio.Optional("names", description=texts["deep_names"]): [str],
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Start the analysis; the result comes later."""
+        analyst = getattr(self.vault, "analyst", None)
+        if analyst is None:
+            return llm.ToolResult(
+                data={"started": False, "say": diagnose_texts(hass.config.language)["not_set_up"]}, error=True
+            )
+        args = tool_input.tool_args
+        data = analyst.start(
+            args["question"],
+            list(args.get("names") or []),
+            llm_context.device_id,
+            _area_of(hass, llm_context.device_id),
+        )
+        return llm.ToolResult(data=data, error=not data["started"])
+
+
 def _current_question() -> str | None:
     """Return what the user just said; Home Assistant adds it to the chat log before asking for the prompt."""
     chat_log = current_chat_log.get()
@@ -184,6 +258,7 @@ class BasaltLLMAPI(llm.API):
                 ForgetInstructionTool,
             )
         ]
+        tools += [WhatHappenedTool(self.hass), DeepAnalysisTool(self.hass, self.vault)]
         serializer = None
         if self.with_assist:
             assist = await llm.async_get_api(self.hass, llm.LLM_API_ASSIST, llm_context)

@@ -1,0 +1,55 @@
+"""The logbook query and the automation check against Home Assistant's real recorder and automation code."""
+
+import pytest
+from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+from custom_components.basaltnotes.diagnose import _automation_material, async_what_happened
+from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.setup import async_setup_component
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations):
+    """The recorder has to be set up before Home Assistant itself (overrides conftest)."""
+
+
+@pytest.fixture(autouse=True)
+async def core_components(recorder_mock, hass):
+    """Set up what the conversation integration expects (overrides conftest, after the recorder)."""
+    assert await async_setup_component(hass, "homeassistant", {})
+
+
+async def test_what_happened_reads_the_logbook_with_the_cause(recorder_mock, hass):
+    hass.config.language = "de"
+    assert await async_setup_component(hass, "logbook", {})
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "id": "bewegung",
+                "alias": "Bewegungslicht",
+                "triggers": [{"trigger": "event", "event_type": "test_bewegung"}],
+                "actions": [
+                    {"action": "input_boolean.turn_on", "target": {"entity_id": "input_boolean.licht"}}
+                ],
+            }
+        },
+    )
+    assert await async_setup_component(
+        hass, "input_boolean", {"input_boolean": {"licht": {"name": "Bettlicht"}}}
+    )
+    await hass.async_block_till_done()
+    async_expose_entity(hass, "conversation", "input_boolean.licht", True)
+
+    hass.bus.async_fire("test_bewegung")
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+    result = await async_what_happened(hass, "Bettlicht", 24, None)
+
+    assert result["devices"] == ["input_boolean.licht"]
+    assert any("Bettlicht: on" in line and "Bewegungslicht" in line for line in result["events"]), result
+
+    material = await _automation_material(hass, ["input_boolean.licht"], [])
+    assert any("automation.bewegungslicht" in line for line in material), material

@@ -1,0 +1,375 @@
+"""Diagnosis tools: what happened to a device (fast), and a thorough read-only analysis (slow, in the background).
+
+what_happened reads the logbook of the devices the user names and says who or what changed them. deep_analysis hands
+a question to the reviewer model (thinking, no persona) together with the logbook and the configuration of the
+automations involved, including a check for blueprint inputs the blueprint does not know. Nothing is changed. The
+result is stored as a note in the folder Analyses/Analysen, announced on the satellite that heard the question, and
+reported with the event basaltnotes_analysis_done.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .learning import parse_model_json
+
+if TYPE_CHECKING:
+    from .vault import AssistVault
+
+_LOGGER = logging.getLogger(__name__)
+
+EVENT_ANALYSIS_DONE = "basaltnotes_analysis_done"
+MAX_ENTITIES = 5
+MAX_EVENTS = 40
+ANALYSIS_HOURS = 48
+MAX_CONFIG = 6000
+
+TEXTS = {
+    "de": {
+        "folder": "Analysen",
+        "title": "Analyse {date}: {question}",
+        "started": "Ich denke darüber nach. Das dauert ein bis drei Minuten, das Ergebnis sage ich hier an und lege es "
+        "als Notiz ab.",
+        "not_set_up": "Für gründliche Analysen ist kein Prüfer-Modell eingerichtet.",
+        "busy": "Ich denke schon über eine andere Frage nach.",
+        "no_match": "Kein Gerät mit diesem Namen gefunden.",
+        "by_user": "von Hand (Person)",
+        "by": "durch",
+        "instructions": """Du bist ein neutraler Prüfer für ein Smart Home (Home Assistant). Der Nutzer hat gefragt:
+„{question}“
+
+Finde anhand der Daten unten heraus, was passiert ist und warum. Prüfe besonders die Konfiguration der beteiligten \\
+Automationen: Bedingungen, Auslöser, Bypass- und Zeitfenster-Einstellungen, und Eingaben, die der Blueprint nicht \\
+kennt (die wirken nicht). Du darfst nichts ändern, nur erklären. Erfinde nichts; reichen die Daten nicht, sag das.
+
+Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
+{"short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
+  "analysis": "die Begründung in Markdown, mit Uhrzeiten und Namen aus den Daten",
+  "suggestion": "was konkret zu ändern wäre (Automation, Einstellung, Gerät), oder leer"}
+
+DATEN:
+{material}""",
+        "logbook": "Logbuch der letzten {hours} Stunden für {name} ({entity_id}):",
+        "automations": "Automationen, die diese Geräte nutzen oder geschaltet haben (Konfiguration, nur lesend):",
+        "unknown_inputs": "Achtung: Eingaben, die der Blueprint {path} nicht kennt und die deshalb nicht wirken: "
+        "{inputs}",
+        "analysis_h": "## Analyse",
+        "suggestion_h": "## Vorschlag",
+        "basis_h": "## Grundlage",
+        "no_answer": "Ich konnte die Frage nicht klären.",
+        "what_tool": "Schnell nachsehen, was mit einem Gerät passiert ist und wer oder was es geschaltet hat "
+        "(Logbuch). Für Fragen wie „Warum ist das Licht angegangen?“ oder „Wann ging die Tür auf?“. Erzähle danach, "
+        "was passiert ist, mit Uhrzeiten und Auslöser.",
+        "what_name": "Name des Geräts, wie der Nutzer es nennt",
+        "what_hours": "Wie viele Stunden zurück (Standard 24, höchstens 168)",
+        "deep_tool": "Gründliche Analyse mit Nachdenken, dauert ein bis drei Minuten und läuft im Hintergrund. Nur "
+        "aufrufen, wenn der Nutzer ausdrücklich „denk (mal) darüber nach“, „analysier“ oder „finde heraus“ sagt. Sag "
+        "danach nur, dass du nachdenkst; das Ergebnis wird später angesagt.",
+        "deep_question": "Die Frage des Nutzers in eigenen Worten, vollständig",
+        "deep_names": "Namen der betroffenen Geräte, falls genannt",
+    },
+    "en": {
+        "folder": "Analyses",
+        "title": "Analysis {date}: {question}",
+        "started": "I am thinking about it. That takes one to three minutes; I will announce the result here and "
+        "store it as a note.",
+        "not_set_up": "No reviewer model is set up for thorough analyses.",
+        "busy": "I am already thinking about another question.",
+        "no_match": "No device with this name found.",
+        "by_user": "by hand (person)",
+        "by": "by",
+        "instructions": """You are a neutral reviewer for a smart home (Home Assistant). The user asked:
+"{question}"
+
+Use the data below to find out what happened and why. Check in particular the configuration of the automations \\
+involved: conditions, triggers, bypass and time window settings, and inputs the blueprint does not know (they have \\
+no effect). You must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
+
+Answer only with a JSON object without text before or after it:
+{"short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
+  "analysis": "the reasoning in Markdown, with times and names from the data",
+  "suggestion": "what exactly to change (automation, setting, device), or empty"}
+
+DATA:
+{material}""",
+        "logbook": "Logbook of the last {hours} hours for {name} ({entity_id}):",
+        "automations": "Automations that use or switched these devices (configuration, read only):",
+        "unknown_inputs": "Attention: inputs the blueprint {path} does not know, so they have no effect: {inputs}",
+        "analysis_h": "## Analysis",
+        "suggestion_h": "## Suggestion",
+        "basis_h": "## Basis",
+        "no_answer": "I could not answer the question.",
+        "what_tool": "Quickly look up what happened to a device and who or what switched it (logbook). For "
+        'questions like "Why did the light turn on?" or "When did the door open?". Then tell what happened, with '
+        "times and cause.",
+        "what_name": "Name of the device as the user calls it",
+        "what_hours": "How many hours back (default 24, at most 168)",
+        "deep_tool": "Thorough analysis with thinking; takes one to three minutes and runs in the background. Only "
+        'call it when the user explicitly says "think about it", "analyse" or "find out". Afterwards only say '
+        "that you are thinking; the result is announced later.",
+        "deep_question": "The user's question in your own words, complete",
+        "deep_names": "Names of the devices concerned, if given",
+    },
+}
+
+
+def texts_for(language: str) -> dict[str, str]:
+    """Return the texts for a Home Assistant language."""
+    return TEXTS["de"] if language.lower().startswith("de") else TEXTS["en"]
+
+
+def _norm(text: str) -> str:
+    return " ".join(str(text or "").casefold().replace("-", " ").split())
+
+
+def find_entities(hass: HomeAssistant, name: str, area_id: str | None = None) -> list[str]:
+    """Return the exposed entities whose name or alias fits, best first; the area of the satellite breaks ties."""
+    wanted = _norm(name)
+    if not wanted:
+        return []
+    registry = er.async_get(hass)
+    scored: list[tuple[int, str]] = []
+    for state in hass.states.async_all():
+        if not async_should_expose(hass, "conversation", state.entity_id):
+            continue
+        entry = registry.async_get(state.entity_id)
+        names = {_norm(state.attributes.get("friendly_name", "")), _norm(state.object_id.replace("_", " "))}
+        if entry:
+            names |= {_norm(alias) for alias in entry.aliases if isinstance(alias, str)}
+        names.discard("")
+        if wanted in names:
+            score = 3
+        elif any(wanted in n or n in wanted for n in names):
+            score = 2
+        else:
+            continue
+        if area_id and entry and entry.area_id == area_id:
+            score += 1
+        scored.append((score, state.entity_id))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    best = scored[0][0] if scored else 0
+    return [entity_id for score, entity_id in scored if score == best][:MAX_ENTITIES]
+
+
+async def async_logbook(hass: HomeAssistant, entity_ids: list[str], hours: int) -> list[dict[str, Any]]:
+    """Return the logbook entries of the entities, with what caused them (context)."""
+    from homeassistant.components.logbook.helpers import async_determine_event_types
+    from homeassistant.components.logbook.processor import EventProcessor
+    from homeassistant.components.recorder import get_instance
+
+    end = dt_util.utcnow()
+    start = end - timedelta(hours=hours)
+    event_types = async_determine_event_types(hass, entity_ids, None)
+    processor = EventProcessor(
+        hass, event_types, entity_ids, None, None, timestamp=False, include_entity_name=True
+    )
+    return await get_instance(hass).async_add_executor_job(processor.get_events, start, end)
+
+
+def describe(entry: dict[str, Any], t: dict[str, str]) -> str:
+    """Return one logbook entry as a short line: time, what, and who or what caused it."""
+    when = dt_util.parse_datetime(str(entry.get("when"))) if entry.get("when") else None
+    time = dt_util.as_local(when).strftime("%d.%m. %H:%M:%S") if when else "?"
+    what = entry.get("state") or entry.get("message") or ""
+    cause = entry.get("context_name") or entry.get("context_entity_id_name") or entry.get("context_entity_id")
+    if cause and entry.get("context_message"):
+        cause = f"{cause} ({entry['context_message']})"
+    elif not cause and entry.get("context_user_id"):
+        cause = t["by_user"]
+    elif not cause:
+        cause = entry.get("context_event_type") or ""
+    return f"{time} {entry.get('name') or entry.get('entity_id')}: {what}" + (
+        f" – {t['by']} {cause}" if cause else ""
+    )
+
+
+async def async_what_happened(
+    hass: HomeAssistant, name: str, hours: int, area_id: str | None
+) -> dict[str, Any]:
+    """Fast answer for "why did …": the logbook lines of the matching devices."""
+    t = texts_for(hass.config.language)
+    entity_ids = find_entities(hass, name, area_id)
+    if not entity_ids:
+        return {"error": t["no_match"]}
+    entries = await async_logbook(hass, entity_ids, hours)
+    lines = [describe(entry, t) for entry in entries][-MAX_EVENTS:]
+    return {"devices": entity_ids, "hours": hours, "events": lines, "count": len(entries)}
+
+
+async def _automation_material(
+    hass: HomeAssistant, entity_ids: list[str], entries: list[dict[str, Any]]
+) -> list[str]:
+    """Return the configuration of the automations involved, with a check of unknown blueprint inputs."""
+    from homeassistant.components.automation import DATA_COMPONENT, automations_with_entity
+    from homeassistant.components.automation.helpers import async_get_blueprints
+
+    t = texts_for(hass.config.language)
+    involved: list[str] = []
+    for entity_id in entity_ids:
+        involved += automations_with_entity(hass, entity_id)
+    involved += [
+        e["context_entity_id"]
+        for e in entries
+        if str(e.get("context_entity_id", "")).startswith("automation.")
+    ]
+    component = hass.data.get(DATA_COMPONENT)
+    lines: list[str] = []
+    for automation_id in list(dict.fromkeys(involved))[:MAX_ENTITIES]:
+        entity = component.get_entity(automation_id) if component else None
+        if entity is None:
+            continue
+        config = getattr(entity, "raw_blueprint_inputs", None) or getattr(entity, "raw_config", None) or {}
+        text = json.dumps(config, ensure_ascii=False, default=str)
+        lines += ["", f"{automation_id}:", text[:MAX_CONFIG]]
+        blueprint = config.get("use_blueprint") if isinstance(config, dict) else None
+        if blueprint:
+            try:
+                known = (await async_get_blueprints(hass).async_get_blueprint(blueprint["path"])).inputs
+            except Exception as err:  # noqa: BLE001 - the analysis goes on without the check
+                _LOGGER.debug("Blueprint %s not readable: %s", blueprint.get("path"), err)
+                continue
+            unknown = sorted(set(blueprint.get("input") or {}) - set(known))
+            if unknown:
+                lines.append(t["unknown_inputs"].format(path=blueprint["path"], inputs=", ".join(unknown)))
+    return lines
+
+
+def _satellite_of(hass: HomeAssistant, device_id: str | None) -> str | None:
+    if not device_id:
+        return None
+    registry = er.async_get(hass)
+    return next(
+        (
+            e.entity_id
+            for e in er.async_entries_for_device(registry, device_id)
+            if e.domain == "assist_satellite"
+        ),
+        None,
+    )
+
+
+class Analyst:
+    """Runs one thorough analysis at a time in the background."""
+
+    def __init__(
+        self, hass: HomeAssistant, vault: AssistVault, review_entity: str | None, web_url: str
+    ) -> None:
+        """Initialize."""
+        self.hass = hass
+        self.vault = vault
+        self.review_entity = review_entity
+        self.web_url = web_url
+        self.running = False
+
+    def start(
+        self, question: str, names: list[str], device_id: str | None, area_id: str | None
+    ) -> dict[str, Any]:
+        """Start the analysis and return at once what the assistant should say."""
+        t = texts_for(self.hass.config.language)
+        if not self.review_entity:
+            return {"started": False, "say": t["not_set_up"]}
+        if self.running:
+            return {"started": False, "say": t["busy"]}
+        self.running = True
+        self.hass.async_create_background_task(
+            self._async_run(question, names, device_id, area_id), "basaltnotes_deep_analysis"
+        )
+        return {"started": True, "say": t["started"]}
+
+    async def _async_run(
+        self, question: str, names: list[str], device_id: str | None, area_id: str | None
+    ) -> None:
+        try:
+            await self.async_analyse(question, names, device_id, area_id)
+        except Exception:
+            _LOGGER.exception("The analysis failed")
+        finally:
+            self.running = False
+
+    async def async_analyse(
+        self, question: str, names: list[str], device_id: str | None, area_id: str | None
+    ) -> str:
+        """Collect the material, ask the reviewer, store, announce and report the result; return the note title."""
+        hass, t = self.hass, texts_for(self.hass.config.language)
+        entity_ids: list[str] = []
+        for name in names or [question]:
+            entity_ids += find_entities(hass, name, area_id)
+        entity_ids = list(dict.fromkeys(entity_ids))[:MAX_ENTITIES]
+        lines: list[str] = []
+        all_entries: list[dict[str, Any]] = []
+        for entity_id in entity_ids:
+            entries = await async_logbook(hass, [entity_id], ANALYSIS_HOURS)
+            all_entries += entries
+            state = hass.states.get(entity_id)
+            name = state.attributes.get("friendly_name", entity_id) if state else entity_id
+            lines += ["", t["logbook"].format(hours=ANALYSIS_HOURS, name=name, entity_id=entity_id)]
+            lines += [f"- {describe(e, t)}" for e in entries][-MAX_EVENTS:]
+        automations = await _automation_material(hass, entity_ids, all_entries)
+        if automations:
+            lines += ["", t["automations"], *automations]
+        material = "\n".join(lines).strip() or "-"
+        response = await hass.services.async_call(
+            "ai_task",
+            "generate_data",
+            {
+                "task_name": "basaltnotes_deep_analysis",
+                "entity_id": self.review_entity,
+                "instructions": t["instructions"]
+                .replace("{question}", question)
+                .replace("{material}", material),
+            },
+            blocking=True,
+            return_response=True,
+        )
+        raw = str((response or {}).get("data") or "").strip()
+        data = parse_model_json(raw) or {"short": "", "analysis": raw, "suggestion": ""}
+        short = str(data.get("short") or "").strip() or t["no_answer"]
+        now = dt_util.now()
+        title = t["title"].format(date=now.strftime("%Y-%m-%d %H:%M"), question=question[:60].rstrip(" ?.!"))
+        body = "\n".join(
+            [
+                f"> {question}",
+                "",
+                short,
+                "",
+                t["analysis_h"],
+                "",
+                str(data.get("analysis") or "-"),
+                "",
+                t["suggestion_h"],
+                "",
+                str(data.get("suggestion") or "-"),
+                "",
+                t["basis_h"],
+                "",
+                "```",
+                material,
+                "```",
+            ]
+        )
+        note = await self.vault.client.async_create_note(self.vault.vault_id, t["folder"], title, body)
+        note_id = (note or {}).get("id", "")
+        url = (
+            f"{self.web_url.rstrip('/')}/{self.vault.vault_id}/note/{note_id}"
+            if self.web_url and note_id
+            else ""
+        )
+        if satellite := _satellite_of(hass, device_id):
+            await hass.services.async_call(
+                "assist_satellite",
+                "announce",
+                {"entity_id": satellite, "message": short, "preannounce": False},
+                blocking=False,
+            )
+        hass.bus.async_fire(
+            EVENT_ANALYSIS_DONE, {"title": title, "summary": short, "url": url, "note_id": note_id}
+        )
+        return title

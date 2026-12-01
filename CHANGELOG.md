@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0] – 2026-12-01
+
+### Added
+
+- Tool `what_happened`: the assistant looks up in the logbook what happened to a device and who or what caused it (automation, voice command, person), by default for the last 24 hours. Fast, no thinking; for questions like "Why did the light turn on?".
+- Tool `deep_analysis`: when the user says "think about it", "analyse" or "find out", the question goes to the weekly report model (thinking, no persona) and runs in the background. It gets the logbook of the devices concerned, the configuration of the automations involved (read only) and a check for blueprint inputs the blueprint does not know. The result is stored as a note in `Analyses`/`Analysen`, announced on the satellite that heard the question, and reported with the event `basaltnotes_analysis_done` (title, summary, url). Nothing is changed.
+
+### Changed
+
+- Tools return a `ToolResult` as Home Assistant expects from 2026.11.
+
 ## [0.6.0] – 2026-11-30
 
 ### Added

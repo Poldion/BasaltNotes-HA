@@ -138,6 +138,8 @@ async def test_api_brings_prompt_and_tools(hass, client):
         "forget",
         "learn_instruction",
         "forget_instruction",
+        "what_happened",
+        "deep_analysis",
     }
 
 

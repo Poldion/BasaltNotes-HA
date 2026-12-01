@@ -35,6 +35,7 @@ from .const import (
     REVIEW_WEEKDAY,
 )
 from .conversation_log import ConversationLog
+from .diagnose import Analyst
 from .embeddings import Embedder
 from .learning import Learner, ReportStore
 from .llm_api import async_register_apis
@@ -115,6 +116,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
     coordinator.log = None
     coordinator.review_entity = entry.options.get(CONF_REVIEW_ENTITY) or None
     coordinator.reports = reports
+    vault.analyst = Analyst(hass, vault, coordinator.review_entity, entry.data[CONF_URL])
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
 
