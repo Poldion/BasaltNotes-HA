@@ -7,6 +7,7 @@ else waits for a ticked checkbox. The report is stored as a note in the vault's 
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
 from datetime import datetime, timedelta
 import logging
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 REPORT_DAYS = 7
+REPORT_TIMEOUT = 900
 EVENT_REPORT_CREATED = "basaltnotes_report_created"
 SLOW_SECONDS = 8
 UNUSED_DAYS = 30
@@ -315,17 +317,23 @@ async def async_create_report(
         ]
     )
     material = build_material(hass, vault, turns, now)
-    response = await hass.services.async_call(
-        "ai_task",
-        "generate_data",
-        {
-            "task_name": "basaltnotes_weekly_report",
-            "entity_id": entity_id,
-            "instructions": t["instructions"].replace("{material}", material),
-        },
-        blocking=True,
-        return_response=True,
-    )
+    try:
+        # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
+        async with asyncio.timeout(REPORT_TIMEOUT):
+            response = await hass.services.async_call(
+                "ai_task",
+                "generate_data",
+                {
+                    "task_name": "basaltnotes_weekly_report",
+                    "entity_id": entity_id,
+                    "instructions": t["instructions"].replace("{material}", material),
+                },
+                blocking=True,
+                return_response=True,
+            )
+    except TimeoutError:
+        _LOGGER.warning("The weekly report took longer than %s s and was stopped", REPORT_TIMEOUT)
+        response = None
     raw = str((response or {}).get("data") or "").strip()
     data = parse_model_json(raw) if raw else None
     learner = Learner(hass, vault, store or ReportStore(hass, "unsaved"))

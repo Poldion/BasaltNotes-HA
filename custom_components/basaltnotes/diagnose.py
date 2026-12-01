@@ -9,6 +9,7 @@ reported with the event basaltnotes_analysis_done.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import json
 import logging
@@ -32,6 +33,7 @@ MAX_EVENTS = 40
 ANALYSIS_HOURS = 48
 MAX_CONFIG = 6000
 MAX_MEANING = 400
+ANALYSIS_TIMEOUT = 300
 
 TEXTS = {
     "de": {
@@ -69,6 +71,7 @@ DATEN:
         "suggestion_h": "## Vorschlag",
         "basis_h": "## Grundlage",
         "no_answer": "Ich konnte die Frage nicht klären.",
+        "timeout": "Ich habe fünf Minuten nachgedacht und bin zu keinem Ergebnis gekommen.",
         "what_tool": "Schnell nachsehen, was mit einem Gerät passiert ist und wer oder was es geschaltet hat "
         "(Logbuch). Für Fragen wie „Warum ist das Licht angegangen?“ oder „Wann ging die Tür auf?“. Erzähle danach, "
         "was passiert ist, mit Uhrzeiten und Auslöser.",
@@ -114,6 +117,7 @@ DATA:
         "suggestion_h": "## Suggestion",
         "basis_h": "## Basis",
         "no_answer": "I could not answer the question.",
+        "timeout": "I thought about it for five minutes and came to no result.",
         "what_tool": "Quickly look up what happened to a device and who or what switched it (logbook). For "
         'questions like "Why did the light turn on?" or "When did the door open?". Then tell what happened, with '
         "times and cause.",
@@ -344,20 +348,26 @@ class Analyst:
         if automations:
             lines += ["", t["automations"], *automations]
         material = "\n".join(lines).strip() or "-"
-        response = await hass.services.async_call(
-            "ai_task",
-            "generate_data",
-            {
-                "task_name": "basaltnotes_deep_analysis",
-                "entity_id": self.review_entity,
-                "instructions": t["instructions"]
-                .replace("{question}", question)
-                .replace("{material}", material),
-            },
-            blocking=True,
-            return_response=True,
-        )
-        raw = str((response or {}).get("data") or "").strip()
+        try:
+            # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
+            async with asyncio.timeout(ANALYSIS_TIMEOUT):
+                response = await hass.services.async_call(
+                    "ai_task",
+                    "generate_data",
+                    {
+                        "task_name": "basaltnotes_deep_analysis",
+                        "entity_id": self.review_entity,
+                        "instructions": t["instructions"]
+                        .replace("{question}", question)
+                        .replace("{material}", material),
+                    },
+                    blocking=True,
+                    return_response=True,
+                )
+            raw = str((response or {}).get("data") or "").strip()
+        except TimeoutError:
+            _LOGGER.warning("The analysis took longer than %s s and was stopped", ANALYSIS_TIMEOUT)
+            raw = json.dumps({"short": t["timeout"], "analysis": t["timeout"], "suggestion": ""})
         data = parse_model_json(raw) or {"short": "", "analysis": raw, "suggestion": ""}
         short = str(data.get("short") or "").strip() or t["no_answer"]
         now = dt_util.now()

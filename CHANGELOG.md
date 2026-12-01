@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.3] – 2026-12-01
+
+### Fixed
+
+- A model caught in a loop could keep the thorough analysis (and the weekly report) running for ever. The analysis now stops after 5 minutes and says so, the weekly report after 15 minutes; stopping closes the request, so the model stops too.
+
 ## [0.7.2] – 2026-12-01
 
 ### Fixed

@@ -124,3 +124,28 @@ def test_blueprint_input_meaning_is_short():
     text = diagnose._meaning(spec)
     assert text.startswith("Bypass – Licht bleibt – Hält das Licht")
     assert len(text) <= diagnose.MAX_MEANING + 1
+
+
+async def test_analysis_stops_after_the_time_limit(hass, vault, client):
+    import asyncio
+
+    hass.config.language = "de"
+
+    async def endless(call):
+        await asyncio.sleep(10)
+        return {"data": "{}"}
+
+    hass.services.async_register("ai_task", "generate_data", endless, supports_response=SupportsResponse.ONLY)
+
+    async def nothing(*args):
+        return []
+
+    with (
+        patch.object(diagnose, "ANALYSIS_TIMEOUT", 0.05),
+        patch.object(diagnose, "async_logbook", nothing),
+        patch.object(diagnose, "_automation_material", nothing),
+    ):
+        title = await Analyst(hass, vault, "ai_task.pruefer", "").async_analyse("Warum?", [], None, None)
+
+    note = next(n for n in client.notes.values() if n["title"] == title)
+    assert diagnose.texts_for("de")["timeout"] in note["text"]
