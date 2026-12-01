@@ -33,13 +33,13 @@ MAX_EVENTS = 40
 ANALYSIS_HOURS = 48
 MAX_CONFIG = 6000
 MAX_MEANING = 400
-ANALYSIS_TIMEOUT = 300
+ANALYSIS_TIMEOUT = 600
 
 TEXTS = {
     "de": {
         "folder": "Analysen",
         "title": "Analyse {date}: {question}",
-        "started": "Ich denke darüber nach. Das dauert ein bis drei Minuten, das Ergebnis sage ich hier an und lege es "
+        "started": "Ich denke darüber nach. Das dauert ein paar Minuten, höchstens zehn; das Ergebnis sage ich hier an und lege es "
         "als Notiz ab.",
         "not_set_up": "Für gründliche Analysen ist kein Prüfer-Modell eingerichtet.",
         "busy": "Ich denke schon über eine andere Frage nach.",
@@ -71,13 +71,13 @@ DATEN:
         "suggestion_h": "## Vorschlag",
         "basis_h": "## Grundlage",
         "no_answer": "Ich konnte die Frage nicht klären.",
-        "timeout": "Ich habe fünf Minuten nachgedacht und bin zu keinem Ergebnis gekommen.",
+        "timeout": "Ich habe zehn Minuten nachgedacht und bin zu keinem Ergebnis gekommen.",
         "what_tool": "Schnell nachsehen, was mit einem Gerät passiert ist und wer oder was es geschaltet hat "
         "(Logbuch). Für Fragen wie „Warum ist das Licht angegangen?“ oder „Wann ging die Tür auf?“. Erzähle danach, "
         "was passiert ist, mit Uhrzeiten und Auslöser.",
         "what_name": "Name des Geräts, wie der Nutzer es nennt",
         "what_hours": "Wie viele Stunden zurück (Standard 24, höchstens 168)",
-        "deep_tool": "Gründliche Analyse mit Nachdenken, dauert ein bis drei Minuten und läuft im Hintergrund. Nur "
+        "deep_tool": "Gründliche Analyse mit Nachdenken, dauert einige Minuten (höchstens zehn) und läuft im Hintergrund. Nur "
         "aufrufen, wenn der Nutzer ausdrücklich „denk (mal) darüber nach“, „analysier“ oder „finde heraus“ sagt. Sag "
         "danach nur, dass du nachdenkst; das Ergebnis wird später angesagt.",
         "deep_question": "Die Frage des Nutzers in eigenen Worten, vollständig",
@@ -86,7 +86,7 @@ DATEN:
     "en": {
         "folder": "Analyses",
         "title": "Analysis {date}: {question}",
-        "started": "I am thinking about it. That takes one to three minutes; I will announce the result here and "
+        "started": "I am thinking about it. That takes a few minutes, at most ten; I will announce the result here and "
         "store it as a note.",
         "not_set_up": "No reviewer model is set up for thorough analyses.",
         "busy": "I am already thinking about another question.",
@@ -117,13 +117,13 @@ DATA:
         "suggestion_h": "## Suggestion",
         "basis_h": "## Basis",
         "no_answer": "I could not answer the question.",
-        "timeout": "I thought about it for five minutes and came to no result.",
+        "timeout": "I thought about it for ten minutes and came to no result.",
         "what_tool": "Quickly look up what happened to a device and who or what switched it (logbook). For "
         'questions like "Why did the light turn on?" or "When did the door open?". Then tell what happened, with '
         "times and cause.",
         "what_name": "Name of the device as the user calls it",
         "what_hours": "How many hours back (default 24, at most 168)",
-        "deep_tool": "Thorough analysis with thinking; takes one to three minutes and runs in the background. Only "
+        "deep_tool": "Thorough analysis with thinking; takes several minutes (at most ten) and runs in the background. Only "
         'call it when the user explicitly says "think about it", "analyse" or "find out". Afterwards only say '
         "that you are thinking; the result is announced later.",
         "deep_question": "The user's question in your own words, complete",

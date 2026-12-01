@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.4] – 2026-12-01
+
+### Changed
+
+- The thorough analysis may think for up to 10 minutes instead of 5.
+
 ## [0.7.3] – 2026-12-01
 
 ### Fixed

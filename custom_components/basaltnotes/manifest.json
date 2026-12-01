@@ -17,7 +17,7 @@
   "issue_tracker": "https://github.com/Poldion/BasaltNotes-HA/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.7.3",
+  "version": "0.7.4",
   "after_dependencies": [
     "ai_task",
     "assist_satellite",
