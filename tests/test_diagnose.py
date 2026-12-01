@@ -88,7 +88,7 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
     async def logbook(hass_, entity_ids, hours):
         return ENTRIES
 
-    async def automations(hass_, entity_ids, entries):
+    async def automations(hass_, entity_ids, entries, related=None):
         return ["automation.bewegungslicht_schlafzimmer:", '{"use_blueprint": {}}', "Achtung: motion_bypass"]
 
     analyst = Analyst(hass, vault, "ai_task.pruefer", "http://nas.local:4400")

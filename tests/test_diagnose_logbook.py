@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
 
-from custom_components.basaltnotes.diagnose import _automation_material, async_what_happened
+from custom_components.basaltnotes.diagnose import _automation_material, async_what_happened, find_related
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.setup import async_setup_component
 
@@ -112,3 +112,34 @@ async def test_blueprint_inputs_are_checked(hass):
     assert "use_blueprint" in material
     assert "veraltet" in material.split("nicht kennt")[-1]
     assert "bypass_stop: Bypass – Licht bleibt – Solange dieser Schalter an ist" in material
+
+
+async def test_routines_are_found_by_the_words_of_the_question(hass):
+    hass.config.language = "de"
+    assert await async_setup_component(hass, "input_boolean", {"input_boolean": {"bett": {"name": "Bett"}}})
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "id": "gn",
+                "alias": "Sprachbefehl Gute Nacht",
+                "triggers": [{"trigger": "event", "event_type": "gute_nacht"}],
+                "actions": [{"action": "script.turn_on", "target": {"entity_id": "script.wecker_stellen"}}],
+            }
+        },
+    )
+    assert await async_setup_component(
+        hass,
+        "script",
+        {"script": {"wecker_stellen": {"alias": "Wecker stellen", "sequence": [{"delay": 0}]}}},
+    )
+    await hass.async_block_till_done()
+
+    related = find_related(hass, "Wie wird beim Gute-Nacht-Befehl die Uhrzeit des Weckers eingestellt?")
+    assert related[0] == "automation.sprachbefehl_gute_nacht"
+    assert "script.wecker_stellen" in related
+
+    material = "\n".join(await _automation_material(hass, [], [], related))
+    assert '"alias": "Sprachbefehl Gute Nacht"' in material
+    assert "script.wecker_stellen:" in material

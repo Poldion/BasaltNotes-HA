@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .learning import parse_model_json
+from .vault import _words
 
 if TYPE_CHECKING:
     from .vault import AssistVault
@@ -33,6 +34,8 @@ MAX_EVENTS = 40
 ANALYSIS_HOURS = 48
 MAX_CONFIG = 6000
 MAX_MEANING = 400
+MAX_RELATED = 4
+MAX_CONFIGS = 8
 ANALYSIS_TIMEOUT = 600
 
 TEXTS = {
@@ -63,7 +66,9 @@ Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
 DATEN:
 {material}""",
         "logbook": "Logbuch der letzten {hours} Stunden für {name} ({entity_id}):",
-        "automations": "Automationen, die diese Geräte nutzen oder geschaltet haben (Konfiguration, nur lesend):",
+        "automations": "Automationen und Skripte, die zur Frage passen, diese Geräte nutzen oder geschaltet haben "
+        "(Konfiguration, nur lesend):",
+        "index": "Keine passende Automation gefunden. Alle Automationen und Skripte (nur Namen):",
         "unknown_inputs": "Achtung: Eingaben, die der Blueprint {path} nicht kennt und die deshalb nicht wirken: "
         "{inputs}",
         "input_meanings": "Bedeutung der verwendeten Eingaben laut Blueprint {path}:",
@@ -110,7 +115,9 @@ Answer only with a JSON object without text before or after it:
 DATA:
 {material}""",
         "logbook": "Logbook of the last {hours} hours for {name} ({entity_id}):",
-        "automations": "Automations that use or switched these devices (configuration, read only):",
+        "automations": "Automations and scripts that fit the question, use or switched these devices (configuration, "
+        "read only):",
+        "index": "No fitting automation found. All automations and scripts (names only):",
         "unknown_inputs": "Attention: inputs the blueprint {path} does not know, so they have no effect: {inputs}",
         "input_meanings": "Meaning of the inputs in use according to the blueprint {path}:",
         "analysis_h": "## Analysis",
@@ -215,26 +222,66 @@ async def async_what_happened(
     return {"devices": entity_ids, "hours": hours, "events": lines, "count": len(entries)}
 
 
+def find_related(hass: HomeAssistant, question: str) -> list[str]:
+    """Return automations and scripts whose name or description fits the words of the question, best first."""
+    words = {w for w in _words(question) if len(w) >= 4}
+    if not words:
+        return []
+    scored: list[tuple[int, str]] = []
+    for state in hass.states.async_all(("automation", "script")):
+        entity = _component_entity(hass, state.entity_id)
+        config = getattr(entity, "raw_config", None) or {}
+        text = _norm(
+            f"{state.attributes.get('friendly_name', '')} {state.object_id.replace('_', ' ')} "
+            f"{config.get('description', '') if isinstance(config, dict) else ''}"
+        )
+        found = _words(text)
+        # by a shared stem, so "Weckers" finds "Wecker stellen"
+        hits = sum(1 for word in words if any(f.startswith(word[:5]) or word.startswith(f[:5]) for f in found))
+        if hits:
+            scored.append((hits, state.entity_id))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [entity_id for _, entity_id in scored[:MAX_RELATED]]
+
+
+def _component_entity(hass: HomeAssistant, entity_id: str):
+    """Return the entity object of an automation or script, or None."""
+    from homeassistant.helpers.entity_component import DATA_INSTANCES
+
+    component = hass.data.get(DATA_INSTANCES, {}).get(entity_id.split(".", 1)[0])
+    return component.get_entity(entity_id) if component else None
+
+
+def _index(hass: HomeAssistant) -> list[str]:
+    """Return the names of all automations and scripts, so the reviewer can at least point at candidates."""
+    return sorted(
+        f"- {state.entity_id}: {state.attributes.get('friendly_name', '')}"
+        for state in hass.states.async_all(("automation", "script"))
+    )
+
+
 async def _automation_material(
-    hass: HomeAssistant, entity_ids: list[str], entries: list[dict[str, Any]]
+    hass: HomeAssistant,
+    entity_ids: list[str],
+    entries: list[dict[str, Any]],
+    related: list[str] | None = None,
 ) -> list[str]:
-    """Return the configuration of the automations involved, with a check of unknown blueprint inputs."""
-    from homeassistant.components.automation import DATA_COMPONENT, automations_with_entity
+    """Return the configuration of the automations and scripts involved, with a check of unknown blueprint inputs."""
+    from homeassistant.components.automation import automations_with_entity
     from homeassistant.components.automation.helpers import async_get_blueprints
 
     t = texts_for(hass.config.language)
-    involved: list[str] = []
+    involved: list[str] = list(related or [])
     for entity_id in entity_ids:
         involved += automations_with_entity(hass, entity_id)
     involved += [
         e["context_entity_id"]
         for e in entries
-        if str(e.get("context_entity_id", "")).startswith("automation.")
+        if str(e.get("context_entity_id", "")).startswith(("automation.", "script."))
     ]
-    component = hass.data.get(DATA_COMPONENT)
     lines: list[str] = []
-    for automation_id in list(dict.fromkeys(involved))[:MAX_ENTITIES]:
-        entity = component.get_entity(automation_id) if component else None
+    for automation_id in list(dict.fromkeys(involved))[:MAX_CONFIGS]:
+        entity = _component_entity(hass, automation_id)
         if entity is None:
             continue
         # Blueprint automations: the inputs as written (short and meaningful) instead of the expanded config
@@ -335,18 +382,22 @@ class Analyst:
         for name in names or [question]:
             entity_ids += find_entities(hass, name, area_id)
         entity_ids = list(dict.fromkeys(entity_ids))[:MAX_ENTITIES]
+        # Questions about a routine ("Gute Nacht", "Wecker") name automations and scripts rather than devices
+        related = find_related(hass, question)
         lines: list[str] = []
         all_entries: list[dict[str, Any]] = []
-        for entity_id in entity_ids:
+        for entity_id in entity_ids + related:
             entries = await async_logbook(hass, [entity_id], ANALYSIS_HOURS)
             all_entries += entries
             state = hass.states.get(entity_id)
             name = state.attributes.get("friendly_name", entity_id) if state else entity_id
             lines += ["", t["logbook"].format(hours=ANALYSIS_HOURS, name=name, entity_id=entity_id)]
             lines += [f"- {describe(e, t)}" for e in entries][-MAX_EVENTS:]
-        automations = await _automation_material(hass, entity_ids, all_entries)
+        automations = await _automation_material(hass, entity_ids, all_entries, related)
         if automations:
             lines += ["", t["automations"], *automations]
+        else:
+            lines += ["", t["index"], *_index(hass)]
         material = "\n".join(lines).strip() or "-"
         try:
             # A model caught in a loop must not run for ever; cancelling closes the request, so it stops

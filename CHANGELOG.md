@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.5] – 2026-12-01
+
+### Fixed
+
+- The thorough analysis only looked for devices named in the question, so a question about a routine ("How is the alarm set when I say good night?") reached the reviewer without any data. It now also finds automations and scripts whose name or description fits the words of the question (by word stem) and gives their configuration and logbook. If nothing fits, the reviewer gets the names of all automations and scripts.
+
 ## [0.7.4] – 2026-12-01
 
 ### Changed
