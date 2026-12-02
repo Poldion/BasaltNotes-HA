@@ -69,6 +69,7 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
         return {
             "data": json.dumps(
                 {
+                    "title": "Bett-Schaltung wirkt nicht",
                     "short": "Die Bett-Schaltung wirkt nicht.",
                     "analysis": "Weil …",
                     "suggestion": "Bypass eintragen.",
@@ -104,6 +105,7 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
 
     note = next(n for n in client.notes.values() if n["title"] == title)
     assert note["path"].startswith("Analysen/")
+    assert title.endswith(": Bett-Schaltung wirkt nicht")
     assert "Bypass eintragen." in note["text"]
     assert "durch Bewegungslicht Schlafzimmer" in note["text"]
     assert "Warum geht das Licht im Bett an?" in asked["instructions"]
@@ -215,3 +217,14 @@ def test_recent_conversations_show_empty_answers():
     assert "script__wecker_abfragen" in lines[0] and t["no_reply"] in lines[0]
     assert "HassTurnOn (Fehler: not found)" in lines[1] and "„Erledigt.“" in lines[1]
     assert diagnose.conversation_lines(None, t, now) == []
+
+
+def test_note_title_comes_from_the_reviewer():
+    question = "Warum wurden die letzten beiden Anfragen des Nutzers zwar verarbeitet, aber ohne Audioantwort beantwortet?"
+    assert diagnose.note_topic("Wecker verschieben ohne Antwort.", question) == "Wecker verschieben ohne Antwort"
+    assert diagnose.note_topic("Licht an/aus", question) == "Licht an aus"
+    # without a title from the reviewer: the question, cut at a whole word
+    topic = diagnose.note_topic(None, question)
+    assert topic.endswith("…") and len(topic) <= diagnose.MAX_TITLE
+    assert topic == "Warum wurden die letzten beiden Anfragen des Nutzers zwar…"
+    assert diagnose.note_topic("", "Warum?") == "Warum"

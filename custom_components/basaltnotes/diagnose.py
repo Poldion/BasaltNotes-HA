@@ -43,6 +43,7 @@ MEANING_MIN = 0.36
 MEANING_SPREAD = 0.12
 MAX_CONFIGS = 8
 ANALYSIS_TIMEOUT = 600
+MAX_TITLE = 60
 CONVERSATION_HOURS = 6
 MAX_CONVERSATION_TURNS = 12
 
@@ -72,7 +73,8 @@ wurde keine Sprache erkannt; dann gibt es auch kein Gespräch. Du darfst nichts 
 nichts; reichen die Daten nicht, sag das.
 
 Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
-{"short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
+{"title": "Titel der Notiz: worum es geht, höchstens sechs Wörter, ohne Datum",
+  "short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
   "analysis": "die Begründung in Markdown, mit Uhrzeiten und Namen aus den Daten",
   "suggestion": "was konkret zu ändern wäre (Automation, Einstellung, Gerät), oder leer"}
 
@@ -131,7 +133,8 @@ after a tool call means the language model stopped without text after the tool r
 You must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
 
 Answer only with a JSON object without text before or after it:
-{"short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
+{"title": "title of the note: what it is about, at most six words, without a date",
+  "short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
   "analysis": "the reasoning in Markdown, with times and names from the data",
   "suggestion": "what exactly to change (automation, setting, device), or empty"}
 
@@ -414,6 +417,23 @@ def _satellite_of(hass: HomeAssistant, device_id: str | None) -> str | None:
     )
 
 
+def _shorten(text: str, limit: int) -> str:
+    """Cut a text at the last whole word that fits and mark the cut."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0] if " " in text[: limit - 1] else text[: limit - 1]
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def note_topic(title: Any, question: str) -> str:
+    """Return what the note title says: the reviewer's short title, else the question cut at a whole word."""
+    for text in (title, question):
+        text = " ".join(str(text or "").replace("/", " ").replace("\\", " ").split()).strip(" .!?\"'„“")
+        if text:
+            return _shorten(text, MAX_TITLE)
+    return "?"
+
+
 def conversation_lines(log: Any, t: dict[str, str], now: datetime) -> list[str]:
     """Return the recent turns of the conversation log as short lines, oldest first."""
     if log is None:
@@ -531,7 +551,9 @@ class Analyst:
         data = parse_model_json(raw) or {"short": "", "analysis": raw, "suggestion": ""}
         short = str(data.get("short") or "").strip() or t["no_answer"]
         now = dt_util.now()
-        title = t["title"].format(date=now.strftime("%Y-%m-%d %H:%M"), question=question[:60].rstrip(" ?.!"))
+        title = t["title"].format(
+            date=now.strftime("%Y-%m-%d %H:%M"), question=note_topic(data.get("title"), question)
+        )
         body = "\n".join(
             [
                 f"> {question}",

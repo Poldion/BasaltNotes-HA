@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.2] – 2026-12-02
+
+### Changed
+
+- Analysis notes get a short title from the reviewer (at most six words, e.g. "Alarm shift without an answer") instead of the first 60 characters of the question, which were usually cut off in the middle of a word. Without a title from the reviewer, the question is cut at the last whole word and marked with "…". The full question stays at the top of the note.
+
 ## [0.8.1] – 2026-12-02
 
 ### Changed
