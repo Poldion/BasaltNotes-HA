@@ -124,6 +124,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
         log = ConversationLog(hass, entry.entry_id)
         await log.async_start()
         coordinator.log = log
+        vault.analyst.log = log
         entry.async_on_unload(log.async_stop)
 
         if coordinator.review_entity:

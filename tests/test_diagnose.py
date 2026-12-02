@@ -110,6 +110,7 @@ async def test_analysis_is_stored_announced_and_reported(hass, vault, client):
     assert "Achtung: motion_bypass" in asked["instructions"]
     assert "HAUSBESCHREIBUNG" in asked["instructions"]
     assert "Wecker klingeln auf den Satelliten selbst." in asked["instructions"]
+    assert "Jetzt ist " in asked["instructions"]
     assert announced[0]["entity_id"] == "assist_satellite.schlafzimmer"
     assert announced[0]["message"] == "Die Bett-Schaltung wirkt nicht."
     assert events[0].data["summary"] == "Die Bett-Schaltung wirkt nicht."
@@ -172,3 +173,45 @@ async def test_routines_are_found_by_meaning(hass, smart_vault, embedder):
     assert await diagnose.async_find_related(hass, "Wecker stellen", embedder, {}) == [
         "script.wecker_stellen"
     ]
+
+
+def test_recent_conversations_show_empty_answers():
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.basaltnotes.conversation_log import Turn
+
+    now = dt_util.utcnow()
+
+    class Log:
+        def since(self, start):
+            turns = [
+                Turn("c1", "conversation.glados", (now - timedelta(hours=9)).isoformat(), "Zu alt"),
+                Turn(
+                    "c1",
+                    "conversation.glados",
+                    (now - timedelta(minutes=5)).isoformat(),
+                    "Verschieb den Wecker",
+                    tools=[{"id": "1", "name": "script__wecker_abfragen", "args": "{}"}],
+                    seconds=1.0,
+                ),
+                Turn(
+                    "c1",
+                    "conversation.glados",
+                    (now - timedelta(minutes=4)).isoformat(),
+                    "Licht an",
+                    tools=[{"id": "2", "name": "HassTurnOn", "args": "{}", "error": "not found"}],
+                    answer="Erledigt.",
+                    seconds=2.0,
+                ),
+            ]
+            return [t for t in turns if t.started_at >= start]
+
+    t = diagnose.texts_for("de")
+    lines = diagnose.conversation_lines(Log(), t, now)
+    assert len(lines) == 2  # the old turn is outside the window
+    assert "vor 5 min" in lines[0]
+    assert "script__wecker_abfragen" in lines[0] and t["no_reply"] in lines[0]
+    assert "HassTurnOn (Fehler: not found)" in lines[1] and "„Erledigt.“" in lines[1]
+    assert diagnose.conversation_lines(None, t, now) == []

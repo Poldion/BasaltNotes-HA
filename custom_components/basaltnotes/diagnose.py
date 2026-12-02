@@ -10,7 +10,7 @@ reported with the event basaltnotes_analysis_done.
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 import logging
 from typing import TYPE_CHECKING, Any
@@ -43,6 +43,8 @@ MEANING_MIN = 0.36
 MEANING_SPREAD = 0.12
 MAX_CONFIGS = 8
 ANALYSIS_TIMEOUT = 600
+CONVERSATION_HOURS = 6
+MAX_CONVERSATION_TURNS = 12
 
 TEXTS = {
     "de": {
@@ -62,7 +64,12 @@ Finde anhand der Daten unten heraus, was passiert ist und warum. Prüfe besonder
 Automationen: Bedingungen, Auslöser, Bypass- und Zeitfenster-Einstellungen, und Eingaben, die der Blueprint nicht \\
 kennt (die wirken nicht). Richte dich nach der Bedeutung der Eingaben laut Blueprint, nicht nur nach ihrem Namen. \
 Die Konfiguration ist die aktuelle; ältere Ereignisse im Logbuch können noch von einer früheren Konfiguration \
-stammen, achte auf das Datum. Du darfst nichts ändern, nur erklären. Erfinde nichts; reichen die Daten nicht, sag das.
+stammen, achte auf das Datum. „Gerade eben“ oder „die letzten“ meint die Zeit kurz vor jetzt; alte Ereignisse \
+erklären keine neuen. Bei Fragen zum Sprachassistenten selbst (keine oder falsche Antwort) sind die letzten \
+Gespräche die wichtigste Quelle: Eine leere Antwort nach einem Werkzeugaufruf heißt, das Sprachmodell hat nach dem \
+Werkzeugergebnis ohne Text aufgehört. Hört ein Satellit zu (listening) und geht ohne processing wieder auf idle, \
+wurde keine Sprache erkannt; dann gibt es auch kein Gespräch. Du darfst nichts ändern, nur erklären. Erfinde \
+nichts; reichen die Daten nicht, sag das.
 
 Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
 {"short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
@@ -72,6 +79,12 @@ Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
 DATEN:
 {material}""",
         "logbook": "Logbuch der letzten {hours} Stunden für {name} ({entity_id}):",
+        "now": "Jetzt ist {now}.",
+        "conversations": "Letzte Gespräche mit dem Sprachassistenten (höchstens {hours} Stunden, neueste zuletzt; "
+        "Frage → Werkzeuge → Antwort):",
+        "no_reply": "KEINE ANTWORT (leer)",
+        "tool_error": "Fehler",
+        "ago": "vor {minutes} min",
         "automations": "Automationen und Skripte, die zur Frage passen, diese Geräte nutzen oder geschaltet haben "
         "(Konfiguration, nur lesend):",
         "index": "Keine passende Automation gefunden. Alle Automationen und Skripte (nur Namen):",
@@ -110,8 +123,12 @@ DATEN:
 Use the data below to find out what happened and why. Check in particular the configuration of the automations \\
 involved: conditions, triggers, bypass and time window settings, and inputs the blueprint does not know (they have \\
 no effect). Go by the meaning of the inputs according to the blueprint, not only by their names. The \
-configuration is the current one; older logbook events may stem from an earlier configuration, mind the dates. You \
-must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
+configuration is the current one; older logbook events may stem from an earlier configuration, mind the dates. \
+"Just now" or "the last ones" means shortly before now; old events do not explain new ones. For questions about \
+the voice assistant itself (no answer or a wrong one) the recent conversations are the main source: an empty answer \
+after a tool call means the language model stopped without text after the tool result. If a satellite listens \
+(listening) and goes back to idle without processing, no speech was recognised, so there is no conversation either. \
+You must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
 
 Answer only with a JSON object without text before or after it:
 {"short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
@@ -121,6 +138,12 @@ Answer only with a JSON object without text before or after it:
 DATA:
 {material}""",
         "logbook": "Logbook of the last {hours} hours for {name} ({entity_id}):",
+        "now": "It is now {now}.",
+        "conversations": "Recent conversations with the voice assistant (at most {hours} hours, newest last; "
+        "question → tools → answer):",
+        "no_reply": "NO ANSWER (empty)",
+        "tool_error": "error",
+        "ago": "{minutes} min ago",
         "automations": "Automations and scripts that fit the question, use or switched these devices (configuration, "
         "read only):",
         "index": "No fitting automation found. All automations and scripts (names only):",
@@ -391,6 +414,27 @@ def _satellite_of(hass: HomeAssistant, device_id: str | None) -> str | None:
     )
 
 
+def conversation_lines(log: Any, t: dict[str, str], now: datetime) -> list[str]:
+    """Return the recent turns of the conversation log as short lines, oldest first."""
+    if log is None:
+        return []
+    turns = log.since(now - timedelta(hours=CONVERSATION_HOURS))[-MAX_CONVERSATION_TURNS:]
+    lines = []
+    for turn in turns:
+        tools = ", ".join(
+            tool.get("name", "") + (f" ({t['tool_error']}: {tool['error']})" if tool.get("error") else "")
+            for tool in turn.tools
+        )
+        started = dt_util.as_local(turn.started_at)
+        minutes = max(0, round((now - turn.started_at).total_seconds() / 60))
+        answer = f"„{turn.answer}“" if turn.answer else t["no_reply"]
+        lines.append(
+            f"- {started.strftime('%d.%m. %H:%M:%S')} ({t['ago'].format(minutes=minutes)}): „{turn.question}“ → "
+            f"[{tools or '-'}] → {answer} ({turn.seconds} s)"
+        )
+    return lines
+
+
 class Analyst:
     """Runs one thorough analysis at a time in the background."""
 
@@ -403,6 +447,8 @@ class Analyst:
         self.review_entity = review_entity
         self.web_url = web_url
         self.running = False
+        # the conversation log, if conversations are logged (set by __init__)
+        self.log: Any = None
         # entity id -> (text, vector) of the automations and scripts, for matching by meaning
         self._vectors: dict[str, tuple[str, list[float]]] = {}
 
@@ -442,7 +488,10 @@ class Analyst:
         entity_ids = list(dict.fromkeys(entity_ids))[:MAX_ENTITIES]
         # Questions about a routine ("Gute Nacht", "Wecker") name automations and scripts rather than devices
         related = await async_find_related(hass, question, self.vault.embedder, self._vectors)
-        lines: list[str] = []
+        now = dt_util.now()
+        lines: list[str] = [t["now"].format(now=now.strftime("%d.%m.%Y %H:%M"))]
+        if talk := conversation_lines(self.log, t, dt_util.utcnow()):
+            lines += ["", t["conversations"].format(hours=CONVERSATION_HOURS), *talk]
         all_entries: list[dict[str, Any]] = []
         for entity_id in entity_ids + related:
             entries = await async_logbook(hass, [entity_id], ANALYSIS_HOURS)

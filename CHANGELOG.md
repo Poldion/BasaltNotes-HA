@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1] – 2026-12-02
+
+### Changed
+
+- The thorough analysis now gets the current time and the recent conversations with the assistant (last 6 hours, at most 12 turns: question, tools with errors, answer, how long ago). Turns that ended without an answer are marked. Questions such as "why did you not answer just now?" can now be answered from what actually happened, instead of from older logbook events.
+- The reviewer is told that "just now" means shortly before now, that an empty answer after a tool call means the model stopped after the tool result, and that a satellite that listened and went back to idle without processing heard no speech.
+
 ## [0.8.0] – 2026-12-01
 
 ### Added
