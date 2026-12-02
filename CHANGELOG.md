@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0] – 2026-12-02
+
+### Added
+
+- Old analyses and weekly reports are removed from the vault once a day (4:17), so they do not pile up. Two new options: "Keep analyses (days)", default 30, and "Keep weekly reports (weeks)", default 26; 0 keeps everything. A weekly report whose suggestions still wait for a ticked box stays until they are handled. Notes go to the vault's trash, nothing else in the vault is touched.
+
 ## [0.8.2] – 2026-12-02
 
 ### Changed

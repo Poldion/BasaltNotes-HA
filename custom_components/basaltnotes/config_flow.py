@@ -34,6 +34,8 @@ from .const import (
     CONF_EMBEDDING_MODEL,
     CONF_EMBEDDING_URL,
     CONF_INSTRUCTIONS_FOLDER,
+    CONF_KEEP_ANALYSES_DAYS,
+    CONF_KEEP_REPORTS_WEEKS,
     CONF_LEARNED_FOLDER,
     CONF_LOG_CONVERSATIONS,
     CONF_MEMORY_BUDGET,
@@ -43,6 +45,8 @@ from .const import (
     CONF_VAULT_ID,
     CONF_VAULT_NAME,
     DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_KEEP_ANALYSES_DAYS,
+    DEFAULT_KEEP_REPORTS_WEEKS,
     DEFAULT_LOG_CONVERSATIONS,
     DEFAULT_MEMORY_BUDGET,
     DEFAULT_STABLE_PROMPT,
@@ -191,6 +195,8 @@ class BasaltOptionsFlow(OptionsFlow):
                         user_input.get(CONF_LOG_CONVERSATIONS, DEFAULT_LOG_CONVERSATIONS)
                     ),
                     CONF_REVIEW_ENTITY: user_input.get(CONF_REVIEW_ENTITY) or "",
+                    CONF_KEEP_ANALYSES_DAYS: int(user_input.get(CONF_KEEP_ANALYSES_DAYS, DEFAULT_KEEP_ANALYSES_DAYS)),
+                    CONF_KEEP_REPORTS_WEEKS: int(user_input.get(CONF_KEEP_REPORTS_WEEKS, DEFAULT_KEEP_REPORTS_WEEKS)),
                 }
             )
         options = self.config_entry.options
@@ -212,6 +218,12 @@ class BasaltOptionsFlow(OptionsFlow):
                         probatio.Optional(CONF_REVIEW_ENTITY): EntitySelector(
                             EntitySelectorConfig(domain="ai_task")
                         ),
+                        probatio.Required(CONF_KEEP_ANALYSES_DAYS): NumberSelector(
+                            NumberSelectorConfig(min=0, max=3650, step=1, mode=NumberSelectorMode.BOX)
+                        ),
+                        probatio.Required(CONF_KEEP_REPORTS_WEEKS): NumberSelector(
+                            NumberSelectorConfig(min=0, max=520, step=1, mode=NumberSelectorMode.BOX)
+                        ),
                     }
                 ),
                 {
@@ -222,6 +234,8 @@ class BasaltOptionsFlow(OptionsFlow):
                     CONF_EMBEDDING_KEY: options.get(CONF_EMBEDDING_KEY, ""),
                     CONF_LOG_CONVERSATIONS: options.get(CONF_LOG_CONVERSATIONS, DEFAULT_LOG_CONVERSATIONS),
                     CONF_REVIEW_ENTITY: options.get(CONF_REVIEW_ENTITY) or None,
+                    CONF_KEEP_ANALYSES_DAYS: options.get(CONF_KEEP_ANALYSES_DAYS, DEFAULT_KEEP_ANALYSES_DAYS),
+                    CONF_KEEP_REPORTS_WEEKS: options.get(CONF_KEEP_REPORTS_WEEKS, DEFAULT_KEEP_REPORTS_WEEKS),
                 },
             ),
         )

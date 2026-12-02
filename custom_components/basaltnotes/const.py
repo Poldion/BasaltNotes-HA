@@ -16,6 +16,8 @@ CONF_REVIEW_ENTITY: Final = "review_entity"
 CONF_EMBEDDING_URL: Final = "embedding_url"
 CONF_EMBEDDING_MODEL: Final = "embedding_model"
 CONF_EMBEDDING_KEY: Final = "embedding_api_key"
+CONF_KEEP_ANALYSES_DAYS: Final = "keep_analyses_days"
+CONF_KEEP_REPORTS_WEEKS: Final = "keep_reports_weeks"
 
 DEFAULT_VAULT_NAME: Final = "Home Assistant Assist"
 DEFAULT_MEMORY_BUDGET: Final = 600
@@ -28,6 +30,11 @@ DEFAULT_LOG_CONVERSATIONS: Final = True
 # The weekly report is written on this weekday (0 = Monday) at this local hour.
 REVIEW_WEEKDAY: Final = 6
 REVIEW_HOUR: Final = 3
+# Old analyses and weekly reports are removed from the vault once a day at this local time; 0 keeps them.
+DEFAULT_KEEP_ANALYSES_DAYS: Final = 30
+DEFAULT_KEEP_REPORTS_WEEKS: Final = 26
+CLEANUP_HOUR: Final = 4
+CLEANUP_MINUTE: Final = 17
 
 # The two LLM APIs. "basaltnotes" can be combined with others in the agent settings, but Home Assistant
 # then prefixes every tool name. "basaltnotes_assist" contains the Assist tools under their usual names,

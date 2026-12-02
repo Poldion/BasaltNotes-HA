@@ -19,6 +19,8 @@ from .const import (
     CONF_EMBEDDING_MODEL,
     CONF_EMBEDDING_URL,
     CONF_INSTRUCTIONS_FOLDER,
+    CONF_KEEP_ANALYSES_DAYS,
+    CONF_KEEP_REPORTS_WEEKS,
     CONF_LEARNED_FOLDER,
     CONF_LOG_CONVERSATIONS,
     CONF_MEMORY_BUDGET,
@@ -26,7 +28,11 @@ from .const import (
     CONF_REVIEW_ENTITY,
     CONF_STABLE_PROMPT,
     CONF_VAULT_ID,
+    CLEANUP_HOUR,
+    CLEANUP_MINUTE,
     DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_KEEP_ANALYSES_DAYS,
+    DEFAULT_KEEP_REPORTS_WEEKS,
     DEFAULT_LOG_CONVERSATIONS,
     DEFAULT_MEMORY_BUDGET,
     DEFAULT_STABLE_PROMPT,
@@ -34,6 +40,7 @@ from .const import (
     REVIEW_HOUR,
     REVIEW_WEEKDAY,
 )
+from .cleanup import async_cleanup
 from .conversation_log import ConversationLog
 from .diagnose import Analyst
 from .embeddings import Embedder
@@ -142,6 +149,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: BasaltConfigEntry) -> bo
 
     for unregister in async_register_apis(hass, vault):
         entry.async_on_unload(unregister)
+    @callback
+    def _daily_cleanup(now) -> None:
+        entry.async_create_background_task(
+            hass,
+            async_cleanup(
+                hass,
+                vault,
+                reports,
+                int(entry.options.get(CONF_KEEP_ANALYSES_DAYS, DEFAULT_KEEP_ANALYSES_DAYS)),
+                int(entry.options.get(CONF_KEEP_REPORTS_WEEKS, DEFAULT_KEEP_REPORTS_WEEKS)),
+            ),
+            "basaltnotes_cleanup",
+        )
+
+    entry.async_on_unload(
+        async_track_time_change(hass, _daily_cleanup, hour=CLEANUP_HOUR, minute=CLEANUP_MINUTE, second=0)
+    )
     entry.async_on_unload(entry.add_update_listener(_async_options_changed))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

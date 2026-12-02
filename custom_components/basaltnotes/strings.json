@@ -44,7 +44,9 @@
           "embedding_api_key": "API key of the embedding server",
           "stable_prompt": "Same prompt for every question",
           "log_conversations": "Log conversations",
-          "review_entity": "Model for the weekly report"
+          "review_entity": "Model for the weekly report",
+          "keep_analyses_days": "Keep analyses (days)",
+          "keep_reports_weeks": "Keep weekly reports (weeks)"
         },
         "data_description": {
           "memory_budget": "Only without \"same prompt\": corrections and facts are searched for each question, and only the best matches go into the prompt, up to this length.",
@@ -53,7 +55,9 @@
           "embedding_api_key": "Only if the server needs one.",
           "stable_prompt": "Recommended for local models: all corrections are always in the prompt and facts are looked up with recall. The model can then reuse its work from the previous request and answers much faster. Off = only the corrections and facts that match the question.",
           "log_conversations": "Keeps what was asked, which tools ran and the answers for 28 days in Home Assistant, as material for the weekly report. Nothing leaves Home Assistant.",
-          "review_entity": "AI Task entity that writes a report with suggestions every Sunday at 3:00 into the folder Reports of the vault. Best a local model with thinking on and without the assistant's persona. Empty = no report."
+          "review_entity": "AI Task entity that writes a report with suggestions every Sunday at 3:00 into the folder Reports of the vault. Best a local model with thinking on and without the assistant's persona. Empty = no report.",
+          "keep_analyses_days": "Analyses older than this are moved to the vault's trash once a day. 0 = keep all.",
+          "keep_reports_weeks": "Weekly reports older than this are moved to the vault's trash once a day, unless suggestions in them are still waiting for a ticked box. 0 = keep all."
         }
       }
     }

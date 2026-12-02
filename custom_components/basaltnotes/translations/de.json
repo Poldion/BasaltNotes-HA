@@ -44,7 +44,9 @@
           "embedding_api_key": "API-Schlüssel des Embedding-Servers",
           "stable_prompt": "Gleicher Prompt für jede Frage",
           "log_conversations": "Gespräche protokollieren",
-          "review_entity": "Modell für den Wochenbericht"
+          "review_entity": "Modell für den Wochenbericht",
+          "keep_analyses_days": "Analysen behalten (Tage)",
+          "keep_reports_weeks": "Wochenberichte behalten (Wochen)"
         },
         "data_description": {
           "memory_budget": "Nur ohne „Gleicher Prompt“: Korrekturen und Fakten werden zu jeder Frage gesucht, nur die besten Treffer kommen bis zu dieser Länge in den Prompt.",
@@ -53,7 +55,9 @@
           "embedding_api_key": "Nur nötig, wenn der Server einen verlangt.",
           "stable_prompt": "Empfohlen für lokale Modelle: Alle Korrekturen stehen immer im Prompt, Fakten holt der Assistent mit recall. Das Modell kann dann die Rechenarbeit der letzten Anfrage weiterverwenden und antwortet deutlich schneller. Aus = nur die zur Frage passenden Korrekturen und Fakten.",
           "log_conversations": "Hält 28 Tage lang fest, was gefragt wurde, welche Werkzeuge liefen und was geantwortet wurde, als Grundlage für den Wochenbericht. Nichts davon verlässt Home Assistant.",
-          "review_entity": "KI-Aufgaben-Entität, die jeden Sonntag um 3 Uhr einen Bericht mit Vorschlägen in den Ordner Berichte des Vaults schreibt. Am besten ein lokales Modell mit Thinking und ohne die Persönlichkeit des Assistenten. Leer = kein Bericht."
+          "review_entity": "KI-Aufgaben-Entität, die jeden Sonntag um 3 Uhr einen Bericht mit Vorschlägen in den Ordner Berichte des Vaults schreibt. Am besten ein lokales Modell mit Thinking und ohne die Persönlichkeit des Assistenten. Leer = kein Bericht.",
+          "keep_analyses_days": "Ältere Analysen kommen einmal am Tag in den Papierkorb des Vaults. 0 = alle behalten.",
+          "keep_reports_weeks": "Ältere Wochenberichte kommen einmal am Tag in den Papierkorb des Vaults, außer darin warten noch Vorschläge auf einen Haken. 0 = alle behalten."
         }
       }
     }

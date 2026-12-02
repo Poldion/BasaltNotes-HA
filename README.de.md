@@ -72,6 +72,8 @@ Die Ordner heißen so wie die Sprache deines Home Assistant beim Verbinden (Engl
 | Zeichen passender Notizen je Frage | `600` | Nur ohne „Gleicher Prompt“: Obergrenze für Korrekturen und Fakten im Prompt, höchstens 5 Notizen. `0` = Fakten nur über das Suchwerkzeug |
 | Gespräche protokollieren | an | Frage, Werkzeuge, Antwort und Dauer 28 Tage lang in Home Assistant, als Grundlage für den Wochenbericht |
 | Modell für den Wochenbericht | – | KI-Aufgaben-Entität; leer = kein Bericht. Knopf „Wochenbericht jetzt erstellen“ zum Ausprobieren |
+| Analysen behalten (Tage) | 30 | Ältere Analysen kommen einmal am Tag (4:17 Uhr) in den Papierkorb des Vaults; 0 = alle behalten |
+| Wochenberichte behalten (Wochen) | 26 | Ältere Berichte kommen einmal am Tag in den Papierkorb, außer darin warten noch Vorschläge auf einen Haken; 0 = alle behalten |
 | Embedding-Server | – | OpenAI-kompatible Adresse mit `/v1` am Ende, z. B. `http://nas.local:11434/v1` für Ollama. Leer = nur Wörter |
 | Embedding-Modell | `embeddinggemma` | Auf Ollama mit `ollama pull embeddinggemma` installieren |
 | API-Schlüssel des Embedding-Servers | – | Nur nötig, wenn der Server einen verlangt |

@@ -72,6 +72,8 @@ The folders are named in the language of your Home Assistant when the vault is c
 | Characters of matching notes per question | `600` | Only without “same prompt”: upper limit for corrections and facts in the prompt, at most 5 notes. `0` = facts only through the search tool |
 | Log conversations | on | Question, tools, answer and duration for 28 days in Home Assistant, the material of the weekly report |
 | Model for the weekly report | – | AI Task entity; empty = no report. Button “Write weekly report now” to try it |
+| Keep analyses (days) | 30 | Older analyses go to the vault's trash once a day (4:17); 0 = keep all |
+| Keep weekly reports (weeks) | 26 | Older reports go to the vault's trash once a day, unless suggestions in them still wait for a ticked box; 0 = keep all |
 | Embedding server | – | OpenAI-compatible address ending in `/v1`, e.g. `http://nas.local:11434/v1` for Ollama. Empty = words only |
 | Embedding model | `embeddinggemma` | Install it on Ollama with `ollama pull embeddinggemma` |
 | API key of the embedding server | – | Only if the server needs one |
