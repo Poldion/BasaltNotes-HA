@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1] – 2026-12-06
+
+### Fixed
+
+- The weekly report and the thorough analysis now ask the AI Task entity for a fixed structure, which Home Assistant passes to the model as a JSON schema. The answer is valid JSON whatever model is behind the entity. If the entity or model cannot keep to the structure, the request is made again as free text.
+- Free text answers are repaired before reading: German quotes closed with a straight quote („…") and straight quotes inside a text that ended it early made the whole report unreadable ("the reviewer did not return readable JSON", no checkboxes).
+- If the vault cannot be reached when the report or analysis is stored (for example while BasaltNotes restarts), it is tried again twice, a minute apart, instead of losing the finished text.
+
 ## [0.9.0] – 2026-12-02
 
 ### Added

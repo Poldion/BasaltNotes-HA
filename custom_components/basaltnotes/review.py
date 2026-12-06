@@ -21,7 +21,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .api import BasaltError
-from .learning import Learner, ReportStore, Suggestion, async_house_description, parse_model_json
+from .learning import TEXTS as LEARNING_TEXTS, Learner, ReportStore, Suggestion, async_house_description
+from .modelio import async_ask_json, async_create_note_retry, text_field
 
 if TYPE_CHECKING:
     from .conversation_log import ConversationLog, Turn
@@ -181,6 +182,36 @@ def texts_for(language: str) -> dict[str, str]:
     return TEXTS["de"] if language.lower().startswith("de") else TEXTS["en"]
 
 
+# The answer form of the weekly report; Home Assistant passes it to the model as a JSON schema
+REPORT_STRUCTURE = {
+    "summary": text_field("two to four sentences: how the week went, the main problem", True, True),
+    "problems": {
+        "description": "problems found in the data",
+        "required": False,
+        "selector": {"object": {"multiple": True, "fields": {
+            "what": {"required": True, "selector": {"text": {}}},
+            "example": {"required": False, "selector": {"text": {}}},
+            "cause": {"required": False, "selector": {"text": {}}},
+        }}},
+    },
+    "suggestions": {
+        "description": "suggestions, most important first, at most eight",
+        "required": False,
+        "selector": {"object": {"multiple": True, "fields": {
+            "kind": {"required": True, "selector": {"select": {"options": list(LEARNING_TEXTS["en"]["kinds"])}}},
+            "sure": {"required": False, "selector": {"boolean": {}}},
+            "when": {"required": False, "selector": {"text": {}}},
+            "then": {"required": False, "selector": {"text": {}}},
+            "old_when": {"required": False, "selector": {"text": {}}},
+            "text": {"required": False, "selector": {"text": {}}},
+            "why": {"required": False, "selector": {"text": {}}},
+        }}},
+    },
+    "cleanup": {"description": "unused scripts or devices, one sentence each", "required": False,
+                "selector": {"text": {"multiple": True}}},
+}
+
+
 def _turn_line(turn: Turn) -> str:
     tools = ", ".join(
         f"{t['name']}({t.get('args', '')})" + (f" FEHLER/ERROR: {t['error']}" if t.get("error") else "")
@@ -322,22 +353,16 @@ async def async_create_report(
     try:
         # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
         async with asyncio.timeout(REPORT_TIMEOUT):
-            response = await hass.services.async_call(
-                "ai_task",
-                "generate_data",
-                {
-                    "task_name": "basaltnotes_weekly_report",
-                    "entity_id": entity_id,
-                    "instructions": t["instructions"].replace("{material}", material),
-                },
-                blocking=True,
-                return_response=True,
+            data, raw = await async_ask_json(
+                hass,
+                entity_id,
+                "basaltnotes_weekly_report",
+                t["instructions"].replace("{material}", material),
+                REPORT_STRUCTURE,
             )
     except TimeoutError:
         _LOGGER.warning("The weekly report took longer than %s s and was stopped", REPORT_TIMEOUT)
-        response = None
-    raw = str((response or {}).get("data") or "").strip()
-    data = parse_model_json(raw) if raw else None
+        data, raw = None, ""
     learner = Learner(hass, vault, store or ReportStore(hass, "unsaved"))
     items: dict[str, Suggestion] = {}
     if data is None:
@@ -402,7 +427,7 @@ async def async_create_report(
     counts = t["counts"].format(auto=auto_count, waiting=len(items) - auto_count)
     learning = t["learning"].format(now=corrections_now, before=corrections_before)
     body = f"{head} {learning}\n{counts}\n\n{text}\n\n{t['basis']}\n\n```\n{material}\n```\n"
-    note = await vault.client.async_create_note(vault.vault_id, t["folder"], title, body)
+    note = await async_create_note_retry(vault.client, vault.vault_id, t["folder"], title, body)
     note_id = (note or {}).get("id", "")
     if store is not None and note_id and items:
         store.reports[note_id] = {

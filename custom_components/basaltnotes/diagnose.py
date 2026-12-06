@@ -21,7 +21,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .embeddings import Embedder, EmbeddingError, cosine
-from .learning import async_house_description, parse_model_json
+from .learning import async_house_description
+from .modelio import async_ask_json, async_create_note_retry, text_field
 from .vault import _words
 
 if TYPE_CHECKING:
@@ -434,6 +435,15 @@ def note_topic(title: Any, question: str) -> str:
     return "?"
 
 
+# The answer form of an analysis; Home Assistant passes it to the model as a JSON schema
+ANALYSIS_STRUCTURE = {
+    "title": text_field("title of the note: what it is about, at most six words, without a date"),
+    "short": text_field("two or three short sentences to be read aloud: cause and what to do", True),
+    "analysis": text_field("the reasoning in Markdown, with times and names from the data", True, True),
+    "suggestion": text_field("what exactly to change, or empty", False, True),
+}
+
+
 def conversation_lines(log: Any, t: dict[str, str], now: datetime) -> list[str]:
     """Return the recent turns of the conversation log as short lines, oldest first."""
     if log is None:
@@ -531,24 +541,17 @@ class Analyst:
         try:
             # A model caught in a loop must not run for ever; cancelling closes the request, so it stops
             async with asyncio.timeout(ANALYSIS_TIMEOUT):
-                response = await hass.services.async_call(
-                    "ai_task",
-                    "generate_data",
-                    {
-                        "task_name": "basaltnotes_deep_analysis",
-                        "entity_id": self.review_entity,
-                        "instructions": t["instructions"]
-                        .replace("{question}", question)
-                        .replace("{material}", material),
-                    },
-                    blocking=True,
-                    return_response=True,
+                data, raw = await async_ask_json(
+                    hass,
+                    self.review_entity,
+                    "basaltnotes_deep_analysis",
+                    t["instructions"].replace("{question}", question).replace("{material}", material),
+                    ANALYSIS_STRUCTURE,
                 )
-            raw = str((response or {}).get("data") or "").strip()
         except TimeoutError:
             _LOGGER.warning("The analysis took longer than %s s and was stopped", ANALYSIS_TIMEOUT)
-            raw = json.dumps({"short": t["timeout"], "analysis": t["timeout"], "suggestion": ""})
-        data = parse_model_json(raw) or {"short": "", "analysis": raw, "suggestion": ""}
+            data, raw = {"short": t["timeout"], "analysis": t["timeout"], "suggestion": ""}, ""
+        data = data or {"short": "", "analysis": raw, "suggestion": ""}
         short = str(data.get("short") or "").strip() or t["no_answer"]
         now = dt_util.now()
         title = t["title"].format(
@@ -575,7 +578,7 @@ class Analyst:
                 "```",
             ]
         )
-        note = await self.vault.client.async_create_note(self.vault.vault_id, t["folder"], title, body)
+        note = await async_create_note_retry(self.vault.client, self.vault.vault_id, t["folder"], title, body)
         note_id = (note or {}).get("id", "")
         url = (
             f"{self.web_url.rstrip('/')}/{self.vault.vault_id}/note/{note_id}"

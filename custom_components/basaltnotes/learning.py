@@ -131,14 +131,41 @@ class Suggestion:
         return item
 
 
+# German quotes closed with a straight quote („…") end the JSON string early; close them with “ instead
+_GERMAN_QUOTE = re.compile(r'„([^„“”"\n]{0,400})"')
+
+
+MAX_REPAIRS = 50
+
+
+def repair_model_json(text: str) -> str:
+    """Repair slips models make in JSON: German quotes closed with a straight quote („…"), and straight quotes inside
+    a string that end it too early (the parser then expects a comma or colon right after them; that quote is
+    escaped and the text read again)."""
+    text = _GERMAN_QUOTE.sub(lambda m: f"„{m.group(1)}“", text)
+    for _ in range(MAX_REPAIRS):
+        try:
+            json.loads(text)
+            return text
+        except json.JSONDecodeError as err:
+            if not err.msg.startswith(("Expecting ',' delimiter", "Expecting ':' delimiter")):
+                return text
+            quote = text.rfind('"', 0, err.pos)
+            if quote <= 0 or text[quote - 1] == "\\":
+                return text
+            text = text[:quote] + '\\"' + text[quote + 1 :]
+    return text
+
+
 def parse_model_json(text: str) -> dict[str, Any] | None:
-    """Return the JSON object the model wrote, also when it is wrapped in a code block or prose."""
+    """Return the JSON object the model wrote, also when it is wrapped in a code block or prose or has slips."""
     text = text.strip()
     candidates = [text]
     if fenced := re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL):
         candidates.insert(0, fenced.group(1))
     if (start := text.find("{")) != -1 and (end := text.rfind("}")) > start:
         candidates.append(text[start : end + 1])
+    candidates += [repaired for c in candidates if (repaired := repair_model_json(c)) != c]
     for candidate in candidates:
         try:
             data = json.loads(candidate)
