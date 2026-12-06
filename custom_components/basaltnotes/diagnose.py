@@ -73,7 +73,7 @@ Werkzeugergebnis ohne Text aufgehört. Hört ein Satellit zu (listening) und geh
 wurde keine Sprache erkannt; dann gibt es auch kein Gespräch. Du darfst nichts ändern, nur erklären. Erfinde \
 nichts; reichen die Daten nicht, sag das.
 
-Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach:
+Antworte ausschließlich mit einem JSON-Objekt ohne Text davor oder danach. In allen Texten keine geraden doppelten Anführungszeichen ("), für Zitate nur „…“ oder '…'. Format:
 {"title": "Titel der Notiz: worum es geht, höchstens sechs Wörter, ohne Datum",
   "short": "zwei bis drei kurze Sätze zum Vorlesen: Ursache und was zu tun wäre, ohne Sonderzeichen",
   "analysis": "die Begründung in Markdown, mit Uhrzeiten und Namen aus den Daten",
@@ -133,7 +133,7 @@ after a tool call means the language model stopped without text after the tool r
 (listening) and goes back to idle without processing, no speech was recognised, so there is no conversation either. \
 You must not change anything, only explain. Do not invent anything; if the data is not enough, say so.
 
-Answer only with a JSON object without text before or after it:
+Answer only with a JSON object without text before or after it. Inside all texts use no straight double quotes ("); quote with '…' or “…” only. Format:
 {"title": "title of the note: what it is about, at most six words, without a date",
   "short": "two or three short sentences to be read aloud: the cause and what to do, without special characters",
   "analysis": "the reasoning in Markdown, with times and names from the data",

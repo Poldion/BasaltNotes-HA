@@ -60,7 +60,7 @@ ohne nötigen Werkzeugaufruf. Achte auch aufs Lernen: Wo hat der Nutzer korrigie
 eine passende Korrektur gespeichert wurde? Sind gespeicherte Korrekturen doppelt, widersprüchlich, zu speziell oder \
 überholt?
 
-Antworte ausschließlich mit einem JSON-Objekt, ohne Text davor oder danach, mit diesen Feldern:
+Antworte ausschließlich mit einem JSON-Objekt, ohne Text davor oder danach, mit diesen Feldern. In allen Texten keine geraden doppelten Anführungszeichen ("), für Zitate nur „…“ oder '…'. Felder:
 {
   "summary": "Zwei bis vier Sätze: wie lief die Woche, was ist das wichtigste Problem",
   "problems": [{"what": "was passiert ist", "example": "Frage, was der Assistent tat, was falsch war",
@@ -123,7 +123,7 @@ other or the tool results (for example a door once open, once closed), answers w
 at learning: where did the user correct the assistant or was unhappy without a fitting correction being stored? Are \
 stored corrections duplicated, contradicting, too specific or outdated?
 
-Answer only with a JSON object, without text before or after it, with these fields:
+Answer only with a JSON object, without text before or after it, with these fields. Inside all texts use no straight double quotes ("); quote with '…' or “…” only. Fields:
 {
   "summary": "Two to four sentences: how the week went and the most important problem",
   "problems": [{"what": "what happened", "example": "question, what the assistant did, what was wrong",

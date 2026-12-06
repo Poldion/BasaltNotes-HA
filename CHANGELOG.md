@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.2] – 2026-12-06
+
+### Fixed
+
+- A German quote closed with a straight quote („…") ended a text in the fixed answer structure, and the model then left the rest of the report empty. The reviewer is now told not to use straight double quotes inside texts, and a structured answer with an unclosed „ is asked for again as free text, which can be repaired.
+
 ## [0.9.1] – 2026-12-06
 
 ### Fixed

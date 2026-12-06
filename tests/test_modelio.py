@@ -76,3 +76,19 @@ async def test_note_is_saved_again_after_a_pause():
 
     with patch.object(modelio, "SAVE_WAIT", 0), pytest.raises(BasaltConnectionError):
         await modelio.async_create_note_retry(Down(), "v", "Berichte", "B", "x")
+
+
+async def test_cut_off_structured_answer_is_asked_again(hass):
+    asked = []
+
+    async def generate(call):
+        asked.append(dict(call.data))
+        if "structure" in call.data:
+            return {"data": {"summary": "Sechs Anfragen ohne Antwort („–", "problems": []}}
+        return {"data": '{"summary": "Sechs Anfragen ohne Antwort („–"), sonst gut.", "problems": [{"what": "x"}]}'}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    data, _ = await modelio.async_ask_json(hass, "ai_task.x", "t", "do it", {"summary": modelio.text_field("s")})
+    assert len(asked) == 2
+    assert data["summary"] == "Sechs Anfragen ohne Antwort („–“), sonst gut."
+    assert data["problems"] == [{"what": "x"}]

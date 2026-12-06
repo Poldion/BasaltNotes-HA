@@ -35,6 +35,17 @@ def text_field(description: str, required: bool = False, multiline: bool = False
     return {"description": description, "required": required, "selector": {"text": {"multiline": multiline}}}
 
 
+def looks_cut(value: Any) -> bool:
+    """Return whether a structured answer holds a German quote that was never closed („ without “)."""
+    if isinstance(value, str):
+        return value.count("„") > value.count("“")
+    if isinstance(value, dict):
+        return any(looks_cut(v) for v in value.values())
+    if isinstance(value, list):
+        return any(looks_cut(v) for v in value)
+    return False
+
+
 async def async_ask_json(
     hass: HomeAssistant, entity_id: str, task_name: str, instructions: str, structure: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, str]:
@@ -51,6 +62,11 @@ async def async_ask_json(
 
     try:
         result = await ask(True)
+        if isinstance(result, dict) and looks_cut(result):
+            # The model closed a German quote with a straight quote; in the fixed structure that ends the text and
+            # the rest of the answer is left empty. As free text the quote can be repaired.
+            _LOGGER.warning("The structured answer looks cut off at a quote; asking again as free text")
+            result = await ask(False)
     except (HomeAssistantError, vol.Invalid, ValueError) as err:
         _LOGGER.warning("The model did not answer in the fixed structure (%s); asking again as free text", err)
         result = await ask(False)
